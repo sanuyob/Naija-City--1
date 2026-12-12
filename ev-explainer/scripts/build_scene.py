@@ -382,13 +382,13 @@ for ob in exterior:
 animate_rotation(rotor_pivot,115,258,12,0)
 animate_rotation(input_gear,175,258,9,0)
 animate_rotation(output_gear,175,258,-3,0)
-for i,p in enumerate(wheel_pivots):
-    animate_rotation(p,259,363,2.8 if i<2 else 2.65,0)
-# Direction reverses during regenerative braking.
+# Driven wheels turn with the road shot, then slow/reverse as the motor regenerates.
 for p in wheel_pivots:
     p.rotation_euler[0]=0
-    p.keyframe_insert(data_path="rotation_euler",index=0,frame=596)
-    p.rotation_euler[0]=-2*math.pi*1.3
+    p.keyframe_insert(data_path="rotation_euler",index=0,frame=518)
+    p.rotation_euler[0]=2*math.pi*1.0
+    p.keyframe_insert(data_path="rotation_euler",index=0,frame=594)
+    p.rotation_euler[0]=2*math.pi*0.4
     p.keyframe_insert(data_path="rotation_euler",index=0,frame=726)
 
 # Energy-flow materials pulse between drive and regenerative sections.
