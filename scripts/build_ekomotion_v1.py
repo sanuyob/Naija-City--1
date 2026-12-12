@@ -2,7 +2,7 @@
 Run only inside Blender through the mcp-for-blender execute_blender_code tool.
 All dimensions are metres; vehicle +Y is rear, -Y is front, +Z is up.
 """
-import bpy, math, os, json
+import bpy, bmesh, math, os, json
 from mathutils import Vector
 
 OUT = os.environ.get("EKOMOTION_OUTPUT_DIR", os.path.abspath("artifacts"))
@@ -100,7 +100,17 @@ def torus(name, loc, major, minor, material, collection, rot=(0,math.pi/2,0)):
     return move_to_collection(o,collection)
 
 def mesh_obj(name, verts, faces, material, collection):
-    me=bpy.data.meshes.new(name+"_Mesh"); me.from_pydata(verts,[],faces); me.materials.append(material); me.update()
+    me=bpy.data.meshes.new(name+"_Mesh")
+    me.from_pydata(verts,[],faces)
+    # Consistent outward normals for all procedurally generated closed meshes.
+    bm=bmesh.new()
+    bm.from_mesh(me)
+    if bm.faces:
+        bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(material)
+    me.update()
     o=bpy.data.objects.new(name,me); collections[collection].objects.link(o)
     for p in me.polygons: p.use_smooth=True
     return o
@@ -141,31 +151,33 @@ BODY_SECTIONS=[
 (-1.20,.97,.77,.37),(-.35,.96,.77,.37),(.65,.96,.77,.37),
 (1.55,.94,.76,.36),(2.20,.88,.74,.33),(2.45,.72,.71,.25)]
 body=cross_section_body("BODY_SHELL",BODY_SECTIONS,PAINT,"01_VEHICLE_BODY")
-# Upper cabin/roof shell.
-roof=cross_section_body("CABIN_ROOF",[
-(-1.28,.71,1.39,.28),(-1.02,.79,1.43,.31),(-.55,.81,1.46,.30),
-(.45,.81,1.46,.30),(.92,.78,1.43,.29),(1.22,.68,1.37,.25)],PAINT,"01_VEHICLE_BODY")
-# Smoked glass glazing and pillars on both sides.
+# Distinct fastback cabin: roof panel sits above the glass instead of hiding it inside
+# a solid oval cabin volume.
+roof=box("CABIN_ROOF",(0,-.01,1.60),(1.52,1.48,.16),PAINT,"01_VEHICLE_BODY",.16)
+# Smoked glazing sits just outside the body shoulder, with sloped A/C pillars.
 for side,label in [(-1,"L"),(1,"R")]:
-    x=side*.795
-    polygon_panel("SIDE_SMART_GLASS_"+label,[(x,-1.03,1.34),(x,-.67,1.65),(x,.48,1.66),(x,1.02,1.35)],GLASS,"01_VEHICLE_BODY")
-    for y,z in [(-1.02,1.30),(-.63,1.62),(.47,1.62),(1.02,1.30)]:
-        box("CABIN_PILLAR_"+label+"_"+str(y), (side*.80,y,z),(.055,.07,.48),TRIM,"01_VEHICLE_BODY",.014)
+    x=side*.805
+    polygon_panel("SIDE_SMART_GLASS_"+label,
+        [(x,-1.14,1.13),(x,-.72,1.52),(x,.70,1.52),(x,1.13,1.13)],
+        GLASS,"01_VEHICLE_BODY",.014)
+    rod_between("A_PILLAR_"+label,(side*.79,-1.16,1.10),(side*.76,-.72,1.54),.035,TRIM,"01_VEHICLE_BODY")
+    rod_between("B_PILLAR_"+label,(side*.82,-.02,1.12),(side*.82,-.02,1.54),.032,TRIM,"01_VEHICLE_BODY")
+    rod_between("C_PILLAR_"+label,(side*.78,1.13,1.10),(side*.76,.70,1.54),.035,TRIM,"01_VEHICLE_BODY")
 polygon_panel("WINDSCREEN",[
-(-.72,-1.30,1.27),(.72,-1.30,1.27),(.66,-.68,1.67),(-.66,-.68,1.67)],GLASS,"01_VEHICLE_BODY",.018)
+(-.73,-1.20,1.12),(.73,-1.20,1.12),(.69,-.73,1.54),(-.69,-.73,1.54)],GLASS,"01_VEHICLE_BODY",.018)
 polygon_panel("REAR_SMART_GLASS",[
-(-.64,.68,1.66),(.64,.68,1.66),(.71,1.25,1.29),(-.71,1.25,1.29)],GLASS,"01_VEHICLE_BODY",.018)
-box("PANORAMIC_GLASS_ROOF", (0,0,1.735),(1.33,1.12,.028),GLASS,"01_VEHICLE_BODY",.12)
+(-.69,.73,1.54),(.69,.73,1.54),(.73,1.20,1.12),(-.73,1.20,1.12)],GLASS,"01_VEHICLE_BODY",.018)
+box("PANORAMIC_GLASS_ROOF",(0,-.01,1.688),(1.12,1.04,.018),GLASS,"01_VEHICLE_BODY",.13)
 # Hood, trunk and aero details.
-box("FRONT_BONNET_INSET",(0,-1.83,1.045),(1.48,.92,.028),PAINT,"01_VEHICLE_BODY",.11)
-box("REAR_DECK_INSET",(0,1.93,1.015),(1.42,.72,.026),PAINT,"01_VEHICLE_BODY",.10)
+box("FRONT_BONNET_INSET",(0,-1.83,1.155),(1.48,.92,.028),PAINT,"01_VEHICLE_BODY",.11)
+box("REAR_DECK_INSET",(0,1.93,1.145),(1.42,.72,.026),PAINT,"01_VEHICLE_BODY",.10)
 box("FRONT_LOWER_AERO",(0,-2.34,.48),(1.55,.14,.12),TRIM,"01_VEHICLE_BODY",.04)
 box("REAR_DIFFUSER",(0,2.29,.48),(1.55,.18,.13),TRIM,"01_VEHICLE_BODY",.035)
 for side in [-1,1]:
     box("SIDE_ROCKER_"+str(side),(side*.91,0,.48),(.11,3.55,.11),TRIM,"01_VEHICLE_BODY",.035)
     box("DOOR_HANDLE_"+str(side),(side*.973,.03,.91),(.018,.34,.035),ALLOY,"08_LIGHTS_DETAILS",.012)
-    rod_between("SIDE_MIRROR_STALK_"+str(side),(side*.79,-.92,1.24),(side*1.02,-.91,1.31),.025,ALLOY,"08_LIGHTS_DETAILS")
-    box("DIGITAL_SIDE_MIRROR_"+str(side),(side*1.055,-.91,1.33),(.12,.22,.10),GLASS,"08_LIGHTS_DETAILS",.045)
+    rod_between("SIDE_MIRROR_STALK_"+str(side),(side*.76,-.88,1.43),(side*.96,-.88,1.38),.018,ALLOY,"08_LIGHTS_DETAILS")
+    box("DIGITAL_SIDE_MIRROR_"+str(side),(side*1.005,-.88,1.39),(.10,.18,.08),GLASS,"08_LIGHTS_DETAILS",.035)
 # Front and rear signature lighting.
 for side in [-1,1]:
     box("FRONT_MATRIX_HEADLAMP_"+str(side),(side*.61,-2.405,.88),(.43,.055,.085),WHITE,"08_LIGHTS_DETAILS",.035)
@@ -186,50 +198,55 @@ for row,y in enumerate([-0.86,-.35,.16,.67]):
         box("BATTERY_MODULE_%02d"%(row*3+col+1),(x,y,.465),(.34,.43,.115),BATTERY,"03_BATTERY",.018)
         box("CELL_BUS_LINK_%02d"%(row*3+col+1),(x,y,.526),(.22,.035,.012),COPPER,"03_BATTERY",.004)
 # Inverter above the rear drive unit, with three visible phase busbars.
-box("INVERTER_HOUSING",(0,.94,.91),(.60,.66,.22),ALLOY,"04_INVERTER",.055)
-box("INVERTER_LID",(0,.94,1.035),(.55,.61,.035),DARK,"04_INVERTER",.025)
+box("INVERTER_HOUSING",(0,.98,1.12),(.60,.66,.22),ALLOY,"04_INVERTER",.055)
+box("INVERTER_LID",(0,.98,1.245),(.55,.61,.035),DARK,"04_INVERTER",.025)
 for i,(x,m) in enumerate([(-.17,CYAN),(0,AMBER),(.17,GREEN)]):
-    rod_between("INVERTER_PHASE_BUSBAR_"+str(i+1),(x,.70,.84),(x,.98,.84),.018,m,"04_INVERTER")
+    rod_between("INVERTER_PHASE_BUSBAR_"+str(i+1),(x,.72,1.02),(x,1.02,1.02),.018,m,"04_INVERTER")
 for x in [-.22,.22]:
-    for y in [.72,1.16]:
-        cyl("INVERTER_BOLT",(x,y,1.06),.018,.012,ALLOY,"04_INVERTER",rot=(0,0,0),verts=16,edge=.002)
+    for y in [.75,1.21]:
+        cyl("INVERTER_BOLT",(x,y,1.27),.018,.012,ALLOY,"04_INVERTER",rot=(0,0,0),verts=16,edge=.002)
 # Power electronics cable from battery to inverter and inverter to motor.
-rod_between("HV_CABLE_BATTERY_TO_INVERTER",(0,.78,.54),(0,.80,.80),.035,CYAN,"04_INVERTER")
-rod_between("HV_CABLE_INVERTER_TO_MOTOR",(0,1.10,.79),(0,1.50,.62),.03,CYAN,"04_INVERTER")
+rod_between("HV_CABLE_BATTERY_TO_INVERTER",(0,.78,.54),(0,.80,1.00),.035,CYAN,"04_INVERTER")
+rod_between("HV_CABLE_INVERTER_TO_MOTOR",(0,.75,1.00),(0,.43,.78),.03,CYAN,"04_INVERTER")
+for side in [-1,1]:
+    for y in [.76,1.18]:
+        rod_between("INVERTER_MOUNT_"+str(side)+"_"+str(y),(side*.22,y,.52),(side*.22,y,1.01),.026,ALLOY,"04_INVERTER")
 
-# PMSM motor: stator core, 3-phase copper windings, permanent-magnet rotor and shaft.
-motor_center=(0,1.66,.61)
+# PMSM motor: hollow stator, three-phase copper windings, permanent-magnet rotor and shaft.
+# This package layout keeps the reduction gearbox aft of the motor with a clear interface.
+motor_center=(0,.22,.70)
 cyl("MOTOR_HOUSING",motor_center,.265,.60,DARK,"05_PMSM_MOTOR",edge=.025)
-hollow_cyl_x("MOTOR_STATOR",motor_center,.205,.49,.49,ALLOY,"05_PMSM_MOTOR")
-# Copper winding loops around stator circumference, spaced as distributed coils.
+hollow_cyl_x("MOTOR_STATOR",motor_center,.205,.115,.49,ALLOY,"05_PMSM_MOTOR")
 for i in range(12):
     a=2*math.pi*i/12
     y=motor_center[1]+.183*math.sin(a); z=motor_center[2]+.183*math.cos(a)
     torus("STATOR_COPPER_COIL_%02d"%(i+1),(0,y,z),.052,.012,COPPER,"05_PMSM_MOTOR",rot=(0,math.pi/2,0))
-cyl("MOTOR_ROTOR",(0,1.66,.61),.105,.48,MAGNET,"05_PMSM_MOTOR",edge=.008)
-cyl("MOTOR_SHAFT",(0,1.66,.61),.042,.91,ALLOY,"05_PMSM_MOTOR",edge=.005)
+cyl("MOTOR_ROTOR",motor_center,.105,.48,MAGNET,"05_PMSM_MOTOR",edge=.008)
+cyl("MOTOR_SHAFT",motor_center,.042,.91,ALLOY,"05_PMSM_MOTOR",edge=.005)
 for i in range(8):
     a=2*math.pi*i/8
-    y=1.66+.108*math.sin(a); z=.61+.108*math.cos(a)
+    y=motor_center[1]+.108*math.sin(a); z=motor_center[2]+.108*math.cos(a)
     o=box("ROTOR_PERMANENT_MAGNET_%02d"%(i+1),(0,y,z),(.31,.043,.026),MAGNET,"05_PMSM_MOTOR",.006)
     o.rotation_euler[0]=a
 for x in [-.32,.32]:
-    torus("MOTOR_END_BEARING_"+str(x),(x,1.66,.61),.115,.018,ALLOY,"05_PMSM_MOTOR")
-# Reduction gearbox casing and visible two-stage gearset; shafts are parallel to X.
-box("REDUCTION_GEARBOX_CASE",(0,1.30,.60),(.54,.72,.44),DARK,"06_REDUCTION_DIFFERENTIAL",.09)
-cyl("REDUCTION_GEAR_SMALL",(0,1.12,.50),.105,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.006)
-cyl("REDUCTION_GEAR_LARGE",(0,1.47,.68),.185,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.008)
-for name,cy,cz,r,count in [("SMALL",1.12,.50,.105,14),("LARGE",1.47,.68,.185,24)]:
+    torus("MOTOR_END_BEARING_"+str(x),(x,motor_center[1],motor_center[2]),.115,.018,ALLOY,"05_PMSM_MOTOR")
+# Two-speed-reduction teaching gear pair on parallel X axes, inside an aft case.
+box("REDUCTION_GEARBOX_CASE",(0,.82,.70),(.54,.62,.44),DARK,"06_REDUCTION_DIFFERENTIAL",.055)
+cyl("REDUCTION_GEAR_SMALL",(0,.22,.70),.105,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.006)
+cyl("REDUCTION_GEAR_LARGE",(0,.50,.70),.185,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.008)
+for name,cy,cz,r,count in [("SMALL",.22,.70,.105,14),("LARGE",.50,.70,.185,24)]:
     for i in range(count):
         a=2*math.pi*i/count
         y=cy+(r+.008)*math.sin(a); z=cz+(r+.008)*math.cos(a)
         o=box("GEAR_"+name+"_TOOTH_%02d"%i,(0,y,z),(.13,.045,.027),ALLOY,"06_REDUCTION_DIFFERENTIAL",.006)
         o.rotation_euler[0]=a
-# Differential housing / ring gear and left/right half shafts.
-cyl("DIFFERENTIAL_CASE",(0,1.75,.48),.19,.42,DARK,"06_REDUCTION_DIFFERENTIAL",edge=.02)
-torus("DIFFERENTIAL_RING_GEAR",(0,1.75,.48),.17,.022,ALLOY,"06_REDUCTION_DIFFERENTIAL")
+# Output shaft takes reduced-speed torque to the differential case.
+rod_between("GEARBOX_OUTPUT_TO_DIFFERENTIAL",(0,.73,.70),(0,1.34,.50),.045,ALLOY,"06_REDUCTION_DIFFERENTIAL")
+# Differential and half-shafts are aligned to the rear axle centreline.
+cyl("DIFFERENTIAL_CASE",(0,1.50,.50),.19,.42,DARK,"06_REDUCTION_DIFFERENTIAL",edge=.02)
+torus("DIFFERENTIAL_RING_GEAR",(0,1.50,.50),.17,.022,ALLOY,"06_REDUCTION_DIFFERENTIAL")
 for side in [-1,1]:
-    rod_between("DRIVE_SHAFT_"+("L" if side<0 else "R"),(side*.14,1.75,.48),(side*.87,1.75,.40),.035,ALLOY,"06_REDUCTION_DIFFERENTIAL")
+    rod_between("DRIVE_SHAFT_"+("L" if side<0 else "R"),(side*.14,1.50,.50),(side*.87,1.50,.40),.035,ALLOY,"06_REDUCTION_DIFFERENTIAL")
 # Four wheels, brake discs, hubs, 5-spoke aero rims and front/rear suspension arms.
 wheel_names=[]
 for axle,y in [("F",-1.50),("R",1.50)]:
@@ -311,7 +328,7 @@ for ob in bpy.data.objects:
         ob.color=ob.data.materials[0].diffuse_color
 # Store a small metadata manifest alongside the editable native scene.
 manifest={
- "asset":"EkoMotion V1","units":"metres","vehicle_length_m":4.92,"vehicle_width_m":2.23,
+ "asset":"EkoMotion V1","units":"metres","vehicle_length_m":4.92,"vehicle_width_m":2.23,"motor_center_m":[0,.22,.70],"gearbox_center_m":[0,.82,.70],"differential_center_m":[0,1.50,.50],
  "wheelbase_m":3.0,"motor_architecture":"illustrative permanent-magnet synchronous motor",
  "major_components":["BODY_SHELL","CHASSIS_MAIN","BATTERY_PACK","INVERTER_HOUSING","MOTOR_HOUSING","MOTOR_STATOR","MOTOR_ROTOR","MOTOR_SHAFT","REDUCTION_GEAR_SMALL","REDUCTION_GEAR_LARGE","DIFFERENTIAL_CASE","DRIVE_SHAFT_L","DRIVE_SHAFT_R"],
  "wheel_objects":wheel_names,
