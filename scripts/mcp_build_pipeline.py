@@ -123,6 +123,9 @@ async def main():
           {"type":"clean","object":"CHASSIS_MAIN"},
           {"type":"clean","object":"BATTERY_PACK"},
           {"type":"clean","object":"MOTOR_HOUSING"},
+          {"type":"clean","object":"MOTOR_STATOR"},
+          {"type":"clean","object":"REDUCTION_GEARBOX_CASE"},
+          {"type":"gap","a":"MOTOR_HOUSING","b":"REDUCTION_GEARBOX_CASE","min":0.015,"max":0.045,"label":"Motor-to-gearbox interface clearance"},
           {"type":"budget","max_tris":120000,"max_objects":500,"max_materials":40}
         ]
         qa["spec"]=require_ok(await qa_session.call_tool("assert_spec",{"checks":checks}),"assert_spec")
