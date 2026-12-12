@@ -1,0 +1,183 @@
+name: EkoMotion V1 — Blender MCP preview
+
+on:
+  push:
+    branches:
+      - video/ev-electric-car
+    paths:
+      - "ev-explainer/**"
+      - ".github/workflows/build-ev-explainer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ekomotion-preview
+  cancel-in-progress: true
+
+jobs:
+  build-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out production branch
+        uses: actions/checkout@v4
+
+      - name: Install runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg curl git xz-utils \
+            libgl1 libegl1 libxrender1 libxi6 libxfixes3 libxkbcommon0 \
+            libsm6 libnss3 libatk1.0-0 libatk-bridge2.0-0 libdrm2 \
+            libgbm1 libasound2t64 fonts-dejavu-core espeak-ng
+          python -m pip install --upgrade pip
+          python -m pip install "mcp>=1.26,<2" edge-tts
+
+      - name: Install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$PATH"
+
+      - name: Download Blender 5.0.1
+        run: |
+          curl -L --retry 4 --retry-delay 3 \
+            https://download.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz \
+            -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp
+          echo "BLENDER_BIN=/tmp/blender-5.0.1-linux-x64/blender" >> "$GITHUB_ENV"
+          /tmp/blender-5.0.1-linux-x64/blender --version
+
+      - name: Clone the two requested MCP repositories
+        run: |
+          git clone --depth 1 https://github.com/ahujasid/mcp-for-blender.git /tmp/mcp-for-blender
+          git clone --depth 1 https://github.com/asedias/bl-mcp.git /tmp/bl-mcp
+          git -C /tmp/mcp-for-blender log -1 --oneline
+          git -C /tmp/bl-mcp log -1 --oneline
+
+      - name: Install both Blender add-ons
+        env:
+          BLENDERMCP_ADDONS_DIR: ${{ runner.temp }}/blender-user/5.0/scripts/addons
+          BL_MCP_PORT: "9877"
+        run: |
+          mkdir -p "$BLENDERMCP_ADDONS_DIR"
+          uvx --from /tmp/mcp-for-blender mcp-for-blender install-addon
+          uv run --project /tmp/bl-mcp bl-mcp-install-addon --blender "$BLENDER_BIN"
+          find "$BLENDERMCP_ADDONS_DIR" -maxdepth 2 -type f | head -30
+
+      - name: Build scene through Blender MCP and inspect with bl-mcp
+        env:
+          EV_OUTPUT_DIR: ${{ github.workspace }}/ev-explainer/output
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          BLENDER_HOST: "127.0.0.1"
+          BLENDER_PORT: "9876"
+          BL_MCP_PORT: "9877"
+          BL_MCP_TOOLSETS: "core,model,look"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          DISPLAY: ":99"
+        run: |
+          set -euo pipefail
+          mkdir -p "$EV_OUTPUT_DIR"
+          Xvfb :99 -screen 0 1600x1200x24 -nolisten tcp > "$EV_OUTPUT_DIR/xvfb.log" 2>&1 &
+          XVFB_PID=$!
+          BLENDER_PID=""
+          cleanup() {
+            if [ -n "$BLENDER_PID" ]; then kill "$BLENDER_PID" 2>/dev/null || true; fi
+            kill "$XVFB_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          sleep 2
+          "$BLENDER_BIN" --python ev-explainer/scripts/startup_addons.py > "$EV_OUTPUT_DIR/blender-session.log" 2>&1 &
+          BLENDER_PID=$!
+          echo "Blender GUI PID: $BLENDER_PID"
+          python ev-explainer/scripts/mcp_pipeline.py
+          kill -TERM "$BLENDER_PID" 2>/dev/null || true
+          wait "$BLENDER_PID" 2>/dev/null || true
+          BLENDER_PID=""
+          echo "---- Blender session log ----"
+          tail -100 "$EV_OUTPUT_DIR/blender-session.log"
+
+      - name: Render the low-resolution animated approval preview
+        env:
+          EV_OUTPUT_DIR: ${{ github.workspace }}/ev-explainer/output
+        run: |
+          set -euo pipefail
+          mkdir -p "$EV_OUTPUT_DIR/frames"
+          "$BLENDER_BIN" -b "$EV_OUTPUT_DIR/EkoMotion_V1.blend" -a --threads 2 \
+            > "$EV_OUTPUT_DIR/blender-preview-render.log" 2>&1
+          ffmpeg -y -framerate 6 -start_number 1 \
+            -i "$EV_OUTPUT_DIR/frames/ev_%04d.png" \
+            -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p \
+            -movflags +faststart "$EV_OUTPUT_DIR/blender-preview.mp4"
+          ffmpeg -y -i "$EV_OUTPUT_DIR/blender-preview.mp4" \
+            -vf "select='eq(n,0)+eq(n,39)+eq(n,86)+eq(n,113)+eq(n,173)+eq(n,257)+eq(n,296)+eq(n,362)',scale=240:427,tile=4x2" \
+            -frames:v 1 "$EV_OUTPUT_DIR/preview-contact-sheet.jpg"
+
+      - name: Generate narration
+        env:
+          EV_OUTPUT_DIR: ${{ github.workspace }}/ev-explainer/output
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import asyncio
+          from pathlib import Path
+          import edge_tts
+          text = Path("ev-explainer/narration.txt").read_text(encoding="utf-8")
+          async def main():
+              try:
+                  voice = "en-NG-AbeoNeural"
+                  await edge_tts.Communicate(text, voice, rate="-8%").save(
+                      str(Path("ev-explainer/output/narration.mp3")))
+                  print("Narration generated with", voice)
+              except Exception as exc:
+                  print("Edge TTS unavailable; using local speech:", exc)
+                  import subprocess
+                  subprocess.run(["espeak-ng","-v","en","-s","145","-f",
+                      "ev-explainer/narration.txt","-w",
+                      "ev-explainer/output/narration.wav"],check=True)
+                  subprocess.run(["ffmpeg","-y","-i","ev-explainer/output/narration.wav",
+                      "ev-explainer/output/narration.mp3"],check=True)
+          asyncio.run(main())
+          PY
+
+      - name: Render the captioned preview with Remotion
+        working-directory: ev-explainer/remotion
+        run: |
+          set -euo pipefail
+          mkdir -p public output
+          cp ../output/blender-preview.mp4 public/blender-preview.mp4
+          cp ../output/narration.mp3 public/narration.mp3
+          npm install --no-audit --no-fund
+          npx remotion browser ensure
+          npx remotion render src/index.ts EVExplainer output/EV-Explainer-Preview.mp4 \
+            --codec=h264 --concurrency=2 --log=error
+          cp output/EV-Explainer-Preview.mp4 ../output/EV-Explainer-Preview.mp4
+
+      - name: Validate preview video
+        run: |
+          set -euo pipefail
+          ffprobe -v error -show_entries format=duration:stream=codec_name,width,height,r_frame_rate \
+            -of json ev-explainer/output/EV-Explainer-Preview.mp4 \
+            | tee ev-explainer/output/video-validation.json
+          test -s ev-explainer/output/EkoMotion_V1.blend
+          test -s ev-explainer/output/mcp-validation.json
+          test -s ev-explainer/output/preview-contact-sheet.jpg
+          test -s ev-explainer/output/EV-Explainer-Preview.mp4
+
+      - name: Upload Blender project and approval preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: EkoMotion-V1-Blender-Preview
+          path: |
+            ev-explainer/output/EkoMotion_V1.blend
+            ev-explainer/output/scene_manifest.json
+            ev-explainer/output/mcp-validation.json
+            ev-explainer/output/preview-contact-sheet.jpg
+            ev-explainer/output/EV-Explainer-Preview.mp4
+            ev-explainer/output/blender-session.log
+            ev-explainer/output/blender-preview-render.log
+            ev-explainer/output/video-validation.json
+          if-no-files-found: warn
+          retention-days: 14
