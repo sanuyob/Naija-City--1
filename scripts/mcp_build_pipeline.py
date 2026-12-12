@@ -47,7 +47,7 @@ def text_result(result):
 
 def require_ok(result,label):
     value=text_result(result)
-    if getattr(result,"isError",False):
+    if getattr(result,"isError",False) or value.startswith("Error executing code:") or "Communication error with Blender:" in value:
         raise RuntimeError(label+" failed: "+value)
     return value
 
@@ -140,6 +140,9 @@ async def main():
         for folder,outfile in [("car_turntable","EkoMotion_V1_Car_Turntable_Preview.mp4"),("powertrain_motion","EkoMotion_V1_Powertrain_Preview.mp4")]:
             seq=OUT/folder/"frame_%04d.png"
             mp4=OUT/outfile
+            first_frame=OUT/folder/"frame_0001.png"
+            if not first_frame.exists():
+                raise RuntimeError(f"Preview render did not produce {first_frame}")
             subprocess.run(["ffmpeg","-y","-loglevel","error","-framerate","12","-i",str(seq),"-c:v","libx264","-pix_fmt","yuv420p","-movflags","+faststart",str(mp4)],check=True)
         print("Approval preview videos encoded.")
         (OUT/"pipeline_status.json").write_text(json.dumps({
