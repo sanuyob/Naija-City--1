@@ -145,6 +145,16 @@ def rod_between(name, a, b, radius, material, collection):
     o.data.materials.append(material); bevel(o,.004,2)
     return move_to_collection(o,collection)
 
+def parent_in_place(name, origin, members, collection):
+    bpy.ops.object.empty_add(type="PLAIN_AXES", location=origin)
+    root=bpy.context.object; root.name=name; root.empty_display_size=.12
+    move_to_collection(root,collection)
+    for ob in members:
+        world=ob.matrix_world.copy()
+        ob.parent=root
+        ob.matrix_world=world
+    return root
+
 # Main body: 4.92 m long, 1.96 m wide, premium fastback proportions.
 BODY_SECTIONS=[
 (-2.47,.79,.72,.22),(-2.32,.91,.75,.34),(-1.92,.97,.77,.37),
@@ -230,6 +240,8 @@ for i in range(8):
     o.rotation_euler[0]=a
 for x in [-.32,.32]:
     torus("MOTOR_END_BEARING_"+str(x),(x,motor_center[1],motor_center[2]),.115,.018,ALLOY,"05_PMSM_MOTOR")
+rotor_members=[o for o in bpy.data.objects if o.name in {"MOTOR_ROTOR","MOTOR_SHAFT"} or o.name.startswith("ROTOR_PERMANENT_MAGNET_")]
+rotor_assembly=parent_in_place("MOTOR_ROTOR_ASSEMBLY",motor_center,rotor_members,"05_PMSM_MOTOR")
 # Two-speed-reduction teaching gear pair on parallel X axes, inside an aft case.
 box("REDUCTION_GEARBOX_CASE",(0,.82,.70),(.54,.62,.44),DARK,"06_REDUCTION_DIFFERENTIAL",.055)
 cyl("REDUCTION_GEAR_SMALL",(0,.22,.70),.105,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.006)
@@ -240,6 +252,10 @@ for name,cy,cz,r,count in [("SMALL",.22,.70,.105,14),("LARGE",.50,.70,.185,24)]:
         y=cy+(r+.008)*math.sin(a); z=cz+(r+.008)*math.cos(a)
         o=box("GEAR_"+name+"_TOOTH_%02d"%i,(0,y,z),(.13,.045,.027),ALLOY,"06_REDUCTION_DIFFERENTIAL",.006)
         o.rotation_euler[0]=a
+small_members=[o for o in bpy.data.objects if o.name=="REDUCTION_GEAR_SMALL" or o.name.startswith("GEAR_SMALL_TOOTH_")]
+large_members=[o for o in bpy.data.objects if o.name=="REDUCTION_GEAR_LARGE" or o.name.startswith("GEAR_LARGE_TOOTH_")]
+parent_in_place("GEAR_SMALL_ASSEMBLY",(0,.22,.70),small_members,"06_REDUCTION_DIFFERENTIAL")
+parent_in_place("GEAR_LARGE_ASSEMBLY",(0,.50,.70),large_members,"06_REDUCTION_DIFFERENTIAL")
 # Output shaft takes reduced-speed torque to the differential case.
 rod_between("GEARBOX_OUTPUT_TO_DIFFERENTIAL",(0,.73,.70),(0,1.34,.50),.045,ALLOY,"06_REDUCTION_DIFFERENTIAL")
 # Differential and half-shafts are aligned to the rear axle centreline.
@@ -269,6 +285,12 @@ for axle,y in [("F",-1.50),("R",1.50)]:
         rod_between("SUSPENSION_UPPER_ARM_"+tag,(side*.88,y-.10,z+.13),(side*.56,y-.26,.49),.035,DARK,"07_WHEELS_SUSPENSION")
         rod_between("SUSPENSION_LOWER_ARM_"+tag,(side*.88,y+.10,z-.06),(side*.55,y+.27,.39),.045,ALLOY,"07_WHEELS_SUSPENSION")
         rod_between("SUSPENSION_DAMPER_"+tag,(side*.84,y,.48),(side*.62,y+.05,.76),.045,DARK,"07_WHEELS_SUSPENSION")
+# Group the tyre, brake disc and aero rim so each wheel preview rotates as one unit.
+for axle,y in [("F",-1.50),("R",1.50)]:
+    for side,label in [(-1,"L"),(1,"R")]:
+        tag=axle+label; x=side*.99; z=.365
+        members=[o for o in bpy.data.objects if tag in o.name and o.name.startswith(("WHEEL_","TYRE_SIDEWALL_RING_","BRAKE_DISC_","AERO_RIM_","WHEEL_HUB_","AERO_SPOKE_"))]
+        parent_in_place("WHEEL_ASSEMBLY_"+tag,(x,y,z),members,"07_WHEELS_SUSPENSION")
 # Aero details, charge port and model branding.
 box("CHARGE_PORT_DOOR",(1.00,1.92,.91),(.024,.25,.24),TRIM,"08_LIGHTS_DETAILS",.035)
 box("CHARGE_PORT_INDICATOR",(1.015,1.92,.91),(.012,.14,.018),CYAN,"08_LIGHTS_DETAILS",.006)
@@ -331,7 +353,7 @@ manifest={
  "asset":"EkoMotion V1","units":"metres","vehicle_length_m":4.92,"vehicle_width_m":2.23,"motor_center_m":[0,.22,.70],"gearbox_center_m":[0,.82,.70],"differential_center_m":[0,1.50,.50],
  "wheelbase_m":3.0,"motor_architecture":"illustrative permanent-magnet synchronous motor",
  "major_components":["BODY_SHELL","CHASSIS_MAIN","BATTERY_PACK","INVERTER_HOUSING","MOTOR_HOUSING","MOTOR_STATOR","MOTOR_ROTOR","MOTOR_SHAFT","REDUCTION_GEAR_SMALL","REDUCTION_GEAR_LARGE","DIFFERENTIAL_CASE","DRIVE_SHAFT_L","DRIVE_SHAFT_R"],
- "wheel_objects":wheel_names,
+ "wheel_objects":wheel_names,"animated_assemblies":["MOTOR_ROTOR_ASSEMBLY","GEAR_SMALL_ASSEMBLY","GEAR_LARGE_ASSEMBLY","WHEEL_ASSEMBLY_FL","WHEEL_ASSEMBLY_FR","WHEEL_ASSEMBLY_RL","WHEEL_ASSEMBLY_RR"],
  "note":"Concept visualization. Dimensions and topology are explanatory design assumptions, not OEM engineering drawings."
 }
 with open(os.path.join(OUT,"EkoMotion_V1_manifest.json"),"w") as f: json.dump(manifest,f,indent=2)
