@@ -1,0 +1,18 @@
+{
+  "name": "ekomotion-ev-explainer",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "render:preview": "remotion render src/index.ts EVExplainer output/EV-Explainer-Preview.mp4 --codec=h264 --concurrency=2"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "remotion": "4.0.549",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.8",
+    "typescript": "5.8.3"
+  }
+}
