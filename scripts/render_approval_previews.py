@@ -80,7 +80,7 @@ bpy.ops.render.render(animation=True)
 # Powertrain motion review: body panels are temporarily hidden, leaving the
 # battery, inverter, motor, gears, differential, shafts and chassis visible.
 hide_prefixes=("BODY_SHELL","CABIN_ROOF","SIDE_SMART_GLASS","CABIN_PILLAR","WINDSCREEN","REAR_SMART_GLASS",
-               "PANORAMIC_GLASS","FRONT_BONNET","REAR_DECK","SIDE_ROCKER","DOOR_HANDLE","DIGITAL_SIDE_MIRROR",
+               "PANORAMIC_GLASS","FRONT_BONNET","REAR_DECK","SIDE_ROCKER","DOOR_HANDLE","DOOR_PANEL_SEAM","BONNET_CHARACTER_LINE","REAR_DECK_CHARACTER_LINE","WHEEL_ARCH_TRIM","DIGITAL_SIDE_MIRROR",
                "SIDE_MIRROR","FRONT_MATRIX","REAR_LED","FRONT_LIGHTBAR","REAR_LIGHTBAR","FRONT_BADGE","REAR_BADGE",
                "MOTOR_HOUSING","REDUCTION_GEARBOX_CASE","INVERTER_HOUSING","INVERTER_LID","BATTERY_PACK","BATTERY_COOLING_PLATE")
 hidden=[]
