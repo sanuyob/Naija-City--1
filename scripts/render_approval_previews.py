@@ -1,6 +1,6 @@
 """Render geometry-approval stills and low-resolution motion previews through Blender MCP."""
 import bpy, os, math, json
-from mathutils import Vector
+from mathutils import Vector, Quaternion
 
 OUT=os.environ.get("EKOMOTION_OUTPUT_DIR",os.path.abspath("artifacts"))
 os.makedirs(OUT,exist_ok=True)
@@ -47,21 +47,29 @@ scene.render.resolution_x=480; scene.render.resolution_y=854
 scene.render.resolution_percentage=100
 scene.frame_start=1; scene.frame_end=24
 cam.data.type="PERSP"; cam.data.lens=50
-wheel_names=["WHEEL_FL","WHEEL_FR","WHEEL_RL","WHEEL_RR"]
-for n in wheel_names:
-    o=bpy.data.objects.get(n)
-    if o:
-        o.rotation_mode="XYZ"
-        o.rotation_euler=(0,math.pi/2,0); o.keyframe_insert(data_path="rotation_euler",frame=1)
-        o.rotation_euler[2]=math.tau*2; o.keyframe_insert(data_path="rotation_euler",frame=24)
-rotor=bpy.data.objects.get("MOTOR_ROTOR")
-if rotor:
-    rotor.rotation_mode="XYZ"; rotor.rotation_euler=(0,math.pi/2,0); rotor.keyframe_insert(data_path="rotation_euler",frame=1)
-    rotor.rotation_euler[2]=math.tau*8; rotor.keyframe_insert(data_path="rotation_euler",frame=24)
-for frame,angle in [(1,-35),(24,325)]:
-    a=math.radians(angle); radius=7.6
+def spin_assembly(name, turns, reverse=False):
+    ob=bpy.data.objects.get(name)
+    if ob is None: return
+    ob.rotation_mode="QUATERNION"
+    direction=-1 if reverse else 1
+    for frame,angle in [(1,0.0),(24,direction*math.tau*turns)]:
+        ob.rotation_quaternion=Quaternion((1,0,0),angle)
+        ob.keyframe_insert(data_path="rotation_quaternion",frame=frame)
+
+for name in ["WHEEL_ASSEMBLY_FL","WHEEL_ASSEMBLY_FR","WHEEL_ASSEMBLY_RL","WHEEL_ASSEMBLY_RR"]:
+    spin_assembly(name,2.0)
+spin_assembly("MOTOR_ROTOR_ASSEMBLY",8.0)
+spin_assembly("GEAR_SMALL_ASSEMBLY",3.0)
+spin_assembly("GEAR_LARGE_ASSEMBLY",3.0*14.0/24.0,reverse=True)
+
+# Per-frame camera orbit keys avoid the same-endpoint interpolation trap.
+for frame in range(1,25):
+    a=math.radians(-35+360*(frame-1)/23)
+    radius=7.6
     cam.location=(radius*math.sin(a),-radius*math.cos(a),2.45)
-    aim(cam,(0,0,.9)); cam.keyframe_insert(data_path="location",frame=frame); cam.keyframe_insert(data_path="rotation_euler",frame=frame)
+    aim(cam,(0,0,.9))
+    cam.keyframe_insert(data_path="location",frame=frame)
+    cam.keyframe_insert(data_path="rotation_euler",frame=frame)
 for ob in bpy.data.objects:
     if ob.animation_data and ob.animation_data.action:
         for fc in []:  # Blender 5.3 uses layered Actions; retain native Bezier interpolation
@@ -73,7 +81,8 @@ bpy.ops.render.render(animation=True)
 # battery, inverter, motor, gears, differential, shafts and chassis visible.
 hide_prefixes=("BODY_SHELL","CABIN_ROOF","SIDE_SMART_GLASS","CABIN_PILLAR","WINDSCREEN","REAR_SMART_GLASS",
                "PANORAMIC_GLASS","FRONT_BONNET","REAR_DECK","SIDE_ROCKER","DOOR_HANDLE","DIGITAL_SIDE_MIRROR",
-               "SIDE_MIRROR","FRONT_MATRIX","REAR_LED","FRONT_LIGHTBAR","REAR_LIGHTBAR","FRONT_BADGE","REAR_BADGE")
+               "SIDE_MIRROR","FRONT_MATRIX","REAR_LED","FRONT_LIGHTBAR","REAR_LIGHTBAR","FRONT_BADGE","REAR_BADGE",
+               "MOTOR_HOUSING","REDUCTION_GEARBOX_CASE","INVERTER_HOUSING","INVERTER_LID","BATTERY_PACK","BATTERY_COOLING_PLATE")
 hidden=[]
 for ob in bpy.data.objects:
     if ob.name.startswith(hide_prefixes) or ob.name=="STUDIO_FLOOR":
@@ -82,14 +91,16 @@ for ob in bpy.data.objects:
 scene.render.resolution_x=480; scene.render.resolution_y=854
 scene.frame_set(1)
 cam.data.lens=58
-for frame,angle in [(1,-48),(24,312)]:
-    a=math.radians(angle); radius=4.2
-    cam.location=(radius*math.sin(a),1.10-radius*math.cos(a),1.75)
-    aim(cam,(0,1.0,.62)); cam.keyframe_insert(data_path="location",frame=frame); cam.keyframe_insert(data_path="rotation_euler",frame=frame)
-for ob in bpy.data.objects:
-    if ob.animation_data and ob.animation_data.action:
-        for fc in []:  # Blender 5.3 uses layered Actions; retain native Bezier interpolation
-            for kp in fc.keyframe_points: kp.interpolation="LINEAR"
+# Animate the drive path in a close-up cutaway while the outer cases are hidden.
+spin_assembly("MOTOR_ROTOR_ASSEMBLY",8.0)
+spin_assembly("GEAR_SMALL_ASSEMBLY",3.0)
+spin_assembly("GEAR_LARGE_ASSEMBLY",3.0*14.0/24.0,reverse=True)
+for frame in range(1,25):
+    a=math.radians(-48+360*(frame-1)/23); radius=4.2
+    cam.location=(radius*math.sin(a),.82-radius*math.cos(a),1.75)
+    aim(cam,(0,.78,.70))
+    cam.keyframe_insert(data_path="location",frame=frame)
+    cam.keyframe_insert(data_path="rotation_euler",frame=frame)
 scene.render.filepath=os.path.join(OUT,"powertrain_motion","frame_")
 bpy.ops.render.render(animation=True)
 
