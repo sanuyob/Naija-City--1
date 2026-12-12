@@ -15,14 +15,20 @@ for name in ["car_loop.mp4", "powertrain_loop.mp4", "powertrain_reverse.mp4"]:
 shutil.copytree(ART / "stills", PUB / "stills", dirs_exist_ok=True)
 
 def repeat_clip(source: Path, target: Path, duration: int, reverse: bool = False) -> None:
-    filters = []
+    loop_source = source
+    reversed_source = target.with_name(target.stem + "_reverse_source.mp4")
     if reverse:
-        filters.append("reverse")
-    filters.extend(["fps=24", "scale=720:1280:force_original_aspect_ratio=increase", "crop=720:1280", "format=yuv420p"])
-    vf = ",".join(filters)
+        # Reverse a finite source first; the reverse filter must see EOF.
+        subprocess.run([
+            "ffmpeg", "-y", "-loglevel", "error", "-i", str(source),
+            "-vf", "reverse", "-an", "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "23", str(reversed_source),
+        ], check=True)
+        loop_source = reversed_source
+    vf = "fps=24,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,format=yuv420p"
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
-        "-stream_loop", "-1", "-i", str(source),
+        "-stream_loop", "-1", "-i", str(loop_source),
         "-t", str(duration), "-an", "-vf", vf,
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
         "-movflags", "+faststart", str(target),
