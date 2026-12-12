@@ -77,6 +77,22 @@ def cyl(name, loc, radius, depth, material, collection, rot=(0,math.pi/2,0), ver
     for p in o.data.polygons: p.use_smooth=True
     return move_to_collection(o,collection)
 
+def hollow_cyl_x(name, loc, outer_radius, inner_radius, depth, material, collection, segments=64):
+    # Closed annular stator core: an actual clearance bore surrounds the rotor.
+    cx,cy,cz=loc; verts=[]
+    for x,r in [(cx-depth/2,outer_radius),(cx+depth/2,outer_radius),(cx-depth/2,inner_radius),(cx+depth/2,inner_radius)]:
+        for i in range(segments):
+            a=2*math.pi*i/segments
+            verts.append((x,cy+r*math.cos(a),cz+r*math.sin(a)))
+    faces=[]
+    for i in range(segments):
+        j=(i+1)%segments
+        faces.append((i,j,segments+j,segments+i))
+        faces.append((2*segments+i,3*segments+i,3*segments+j,2*segments+j))
+        faces.append((i,2*segments+i,2*segments+j,j))
+        faces.append((segments+i,segments+j,3*segments+j,3*segments+i))
+    return mesh_obj(name,verts,faces,material,collection)
+
 def torus(name, loc, major, minor, material, collection, rot=(0,math.pi/2,0)):
     bpy.ops.mesh.primitive_torus_add(major_segments=64, minor_segments=12, location=loc, major_radius=major, minor_radius=minor, rotation=rot)
     o=bpy.context.object; o.name=name; o.data.materials.append(material)
@@ -184,7 +200,7 @@ rod_between("HV_CABLE_INVERTER_TO_MOTOR",(0,1.10,.79),(0,1.50,.62),.03,CYAN,"04_
 # PMSM motor: stator core, 3-phase copper windings, permanent-magnet rotor and shaft.
 motor_center=(0,1.66,.61)
 cyl("MOTOR_HOUSING",motor_center,.265,.60,DARK,"05_PMSM_MOTOR",edge=.025)
-cyl("MOTOR_STATOR",motor_center,.205,.49,ALLOY,"05_PMSM_MOTOR",edge=.012)
+hollow_cyl_x("MOTOR_STATOR",motor_center,.205,.49,.49,ALLOY,"05_PMSM_MOTOR")
 # Copper winding loops around stator circumference, spaced as distributed coils.
 for i in range(12):
     a=2*math.pi*i/12
@@ -295,7 +311,7 @@ for ob in bpy.data.objects:
         ob.color=ob.data.materials[0].diffuse_color
 # Store a small metadata manifest alongside the editable native scene.
 manifest={
- "asset":"EkoMotion V1","units":"metres","vehicle_length_m":4.92,"vehicle_width_m":2.11,
+ "asset":"EkoMotion V1","units":"metres","vehicle_length_m":4.92,"vehicle_width_m":2.23,
  "wheelbase_m":3.0,"motor_architecture":"illustrative permanent-magnet synchronous motor",
  "major_components":["BODY_SHELL","CHASSIS_MAIN","BATTERY_PACK","INVERTER_HOUSING","MOTOR_HOUSING","MOTOR_STATOR","MOTOR_ROTOR","MOTOR_SHAFT","REDUCTION_GEAR_SMALL","REDUCTION_GEAR_LARGE","DIFFERENTIAL_CASE","DRIVE_SHAFT_L","DRIVE_SHAFT_R"],
  "wheel_objects":wheel_names,
