@@ -38,7 +38,7 @@ jobs:
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$PATH"
+          export PATH="$HOME/.local/bin:$PATH"
 
       - name: Download Blender 5.0.1
         run: |
