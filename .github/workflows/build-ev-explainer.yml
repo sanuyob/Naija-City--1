@@ -40,14 +40,20 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$PATH"
 
-      - name: Download Blender 5.0.1
+      - name: Download official Blender 5.3.0
         run: |
-          curl -L --retry 4 --retry-delay 3 \
-            https://download.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz \
+          set -euxo pipefail
+          mkdir -p /tmp/blender
+          curl --fail --location --retry 4 --retry-delay 3 \
+            https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz \
             -o /tmp/blender.tar.xz
-          tar -xf /tmp/blender.tar.xz -C /tmp
-          echo "BLENDER_BIN=/tmp/blender-5.0.1-linux-x64/blender" >> "$GITHUB_ENV"
-          /tmp/blender-5.0.1-linux-x64/blender --version
+          test "$(stat -c%s /tmp/blender.tar.xz)" -gt 100000000
+          xz -t /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp/blender
+          BLENDER_BIN="$(find /tmp/blender -maxdepth 3 -type f -name blender -perm -111 | head -n 1)"
+          test -x "$BLENDER_BIN"
+          echo "BLENDER_BIN=$BLENDER_BIN" >> "$GITHUB_ENV"
+          "$BLENDER_BIN" --version
 
       - name: Clone the two requested MCP repositories
         run: |
