@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: ekomotion-v1-blender-preview
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-and-inspect:
