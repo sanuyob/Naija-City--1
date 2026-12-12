@@ -5,7 +5,8 @@ from pathlib import Path
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
-ART = ROOT.parent / "artifacts"
+ART_ROOT = ROOT.parent / "artifacts"
+ART = ART_ROOT / "artifacts" if (ART_ROOT / "artifacts" / "EkoMotion_V1_Prototype.blend").exists() else ART_ROOT
 PUB = ROOT / "public"
 PUB.mkdir(parents=True, exist_ok=True)
 
