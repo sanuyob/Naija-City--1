@@ -417,7 +417,7 @@ for obj in (force_arrow,arrow_tip):
 scene=bpy.context.scene
 scene.frame_start=1
 scene.frame_end=780
-scene.frame_step=1
+scene.frame_step=2
 # Fast technical approval preview. The final cinematic pass uses EEVEE after approval.
 scene.render.engine = "BLENDER_WORKBENCH"
 scene.display.shading.light = "STUDIO"
@@ -428,10 +428,10 @@ scene.display.shading.cavity_type = "BOTH"
 scene.display.shading.cavity_ridge_factor = 1.2
 scene.display.shading.cavity_valley_factor = 1.0
 scene.display.shading.show_specular_highlight = True
-scene.display.render_aa = "8"
+scene.display.render_aa = "FXAA"
 scene.render.resolution_x=480
 scene.render.resolution_y=854
-scene.render.resolution_percentage=100
+scene.render.resolution_percentage=50
 scene.render.fps=12
 scene.render.image_settings.file_format="PNG"
 scene.render.image_settings.color_mode="RGBA"
