@@ -1,0 +1,307 @@
+"""Procedural EkoMotion V1 sedan and EV powertrain.
+Run only inside Blender through the mcp-for-blender execute_blender_code tool.
+All dimensions are metres; vehicle +Y is rear, -Y is front, +Z is up.
+"""
+import bpy, math, os, json
+from mathutils import Vector
+
+OUT = os.environ.get("EKOMOTION_OUTPUT_DIR", os.path.abspath("artifacts"))
+os.makedirs(OUT, exist_ok=True)
+for ob in list(bpy.data.objects):
+    bpy.data.objects.remove(ob, do_unlink=True)
+for col in list(bpy.data.collections):
+    if col.name != "Collection":
+        bpy.data.collections.remove(col)
+root = bpy.data.collections.get("Collection")
+root.name = "00_SCENE"
+collections = {}
+for name in ["01_VEHICLE_BODY","02_CHASSIS","03_BATTERY","04_INVERTER","05_PMSM_MOTOR","06_REDUCTION_DIFFERENTIAL","07_WHEELS_SUSPENSION","08_LIGHTS_DETAILS","09_STAGE_CAMERAS"]:
+    c=bpy.data.collections.new(name); bpy.context.scene.collection.children.link(c); collections[name]=c
+
+def move_to_collection(obj, name):
+    for c in list(obj.users_collection): c.objects.unlink(obj)
+    collections[name].objects.link(obj)
+    return obj
+
+def mat(name, color, metallic=0.0, rough=0.45, emission=None):
+    m=bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.diffuse_color=(*color,1)
+    m.use_nodes=True
+    p=m.node_tree.nodes.get("Principled BSDF")
+    p.inputs["Base Color"].default_value=(*color,1)
+    p.inputs["Metallic"].default_value=metallic
+    p.inputs["Roughness"].default_value=rough
+    if emission:
+        key="Emission Color" if "Emission Color" in p.inputs else "Emission"
+        if key in p.inputs:
+            p.inputs[key].default_value=(*emission,1)
+            p.inputs["Emission Strength"].default_value=1.5
+    return m
+
+PAINT=mat("EkoMotion | Deep Atlantic Graphite",(.035,.095,.14),.78,.23)
+GLASS=mat("EkoMotion | Smoked Smart Glass",(.012,.035,.052),.32,.13)
+TRIM=mat("EkoMotion | Satin Carbon",(.018,.023,.028),.18,.38)
+ALLOY=mat("EkoMotion | Brushed Titanium",(.42,.48,.52),.82,.25)
+DARK=mat("EkoMotion | Cast Alloy",(.075,.09,.10),.72,.31)
+RUBBER=mat("EkoMotion | Tyre Rubber",(.012,.014,.016),.0,.78)
+COPPER=mat("EkoMotion | Copper Windings",(.82,.28,.075),.72,.24)
+MAGNET=mat("EkoMotion | Permanent Magnet",(.16,.25,.34),.72,.27)
+BATTERY=mat("EkoMotion | Battery Cell",(.07,.20,.22),.4,.3)
+CYAN=mat("EkoMotion | Electric Cyan",(.015,.46,.62),.35,.24,(.01,.48,.8))
+AMBER=mat("EkoMotion | Torque Amber",(.88,.31,.035),.45,.27,(.9,.18,.01))
+GREEN=mat("EkoMotion | Recovery Green",(.06,.48,.20),.3,.28,(.02,.5,.14))
+WHITE=mat("EkoMotion | LED White",(.72,.88,1),.15,.2,(.65,.84,1))
+RED=mat("EkoMotion | Rear LED",(.52,.018,.025),.35,.22,(.8,.01,.018))
+
+def bevel(obj, width=.02, segments=3):
+    if width>0:
+        mod=obj.modifiers.new("Machined edge radii","BEVEL"); mod.width=width; mod.segments=segments
+        mod2=obj.modifiers.new("Weighted corner normals","WEIGHTED_NORMAL")
+        try: bpy.context.view_layer.objects.active=obj; bpy.ops.object.modifier_apply(modifier=mod.name); bpy.ops.object.modifier_apply(modifier=mod2.name)
+        except Exception: pass
+    return obj
+
+def box(name, loc, dims, material, collection, radius=.02):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    o=bpy.context.object; o.name=name; o.dimensions=dims
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if material: o.data.materials.append(material)
+    bevel(o,min(radius,min(dims)*.22),3)
+    return move_to_collection(o,collection)
+
+def cyl(name, loc, radius, depth, material, collection, rot=(0,math.pi/2,0), verts=64, edge=.008):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth, location=loc, rotation=rot)
+    o=bpy.context.object; o.name=name
+    if material: o.data.materials.append(material)
+    bevel(o,edge,3)
+    for p in o.data.polygons: p.use_smooth=True
+    return move_to_collection(o,collection)
+
+def torus(name, loc, major, minor, material, collection, rot=(0,math.pi/2,0)):
+    bpy.ops.mesh.primitive_torus_add(major_segments=64, minor_segments=12, location=loc, major_radius=major, minor_radius=minor, rotation=rot)
+    o=bpy.context.object; o.name=name; o.data.materials.append(material)
+    for p in o.data.polygons: p.use_smooth=True
+    return move_to_collection(o,collection)
+
+def mesh_obj(name, verts, faces, material, collection):
+    me=bpy.data.meshes.new(name+"_Mesh"); me.from_pydata(verts,[],faces); me.materials.append(material); me.update()
+    o=bpy.data.objects.new(name,me); collections[collection].objects.link(o)
+    for p in me.polygons: p.use_smooth=True
+    return o
+
+def cross_section_body(name, sections, material, collection, segments=48):
+    verts=[]; faces=[]
+    for y,rx,cz,rz in sections:
+        for i in range(segments):
+            a=2*math.pi*i/segments
+            verts.append((rx*math.cos(a),y,cz+rz*math.sin(a)))
+    for s in range(len(sections)-1):
+        for i in range(segments):
+            a=s*segments+i; b=s*segments+(i+1)%segments
+            c=(s+1)*segments+(i+1)%segments; d=(s+1)*segments+i
+            faces.append((a,b,c,d))
+    faces.append(tuple(range(segments-1,-1,-1)))
+    faces.append(tuple((len(sections)-1)*segments+i for i in range(segments)))
+    o=mesh_obj(name,verts,faces,material,collection)
+    bevel(o,.012,2)
+    return o
+
+def polygon_panel(name, points, material, collection, thickness=.012):
+    me=bpy.data.meshes.new(name+"_Mesh"); me.from_pydata(points,[],[tuple(range(len(points)))]); me.materials.append(material); me.update()
+    o=bpy.data.objects.new(name,me); collections[collection].objects.link(o)
+    sol=o.modifiers.new("Laminated panel thickness","SOLIDIFY"); sol.thickness=thickness
+    return o
+
+def rod_between(name, a, b, radius, material, collection):
+    mid=(Vector(a)+Vector(b))/2; vec=Vector(b)-Vector(a)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=radius, depth=vec.length, location=mid)
+    o=bpy.context.object; o.name=name; o.rotation_euler=vec.to_track_quat("Z","Y").to_euler()
+    o.data.materials.append(material); bevel(o,.004,2)
+    return move_to_collection(o,collection)
+
+# Main body: 4.92 m long, 1.96 m wide, premium fastback proportions.
+BODY_SECTIONS=[
+(-2.47,.79,.72,.22),(-2.32,.91,.75,.34),(-1.92,.97,.77,.37),
+(-1.20,.97,.77,.37),(-.35,.96,.77,.37),(.65,.96,.77,.37),
+(1.55,.94,.76,.36),(2.20,.88,.74,.33),(2.45,.72,.71,.25)]
+body=cross_section_body("BODY_SHELL",BODY_SECTIONS,PAINT,"01_VEHICLE_BODY")
+# Upper cabin/roof shell.
+roof=cross_section_body("CABIN_ROOF",[
+(-1.28,.71,1.39,.28),(-1.02,.79,1.43,.31),(-.55,.81,1.46,.30),
+(.45,.81,1.46,.30),(.92,.78,1.43,.29),(1.22,.68,1.37,.25)],PAINT,"01_VEHICLE_BODY")
+# Smoked glass glazing and pillars on both sides.
+for side,label in [(-1,"L"),(1,"R")]:
+    x=side*.795
+    polygon_panel("SIDE_SMART_GLASS_"+label,[(x,-1.03,1.34),(x,-.67,1.65),(x,.48,1.66),(x,1.02,1.35)],GLASS,"01_VEHICLE_BODY")
+    for y,z in [(-1.02,1.30),(-.63,1.62),(.47,1.62),(1.02,1.30)]:
+        box("CABIN_PILLAR_"+label+"_"+str(y), (side*.80,y,z),(.055,.07,.48),TRIM,"01_VEHICLE_BODY",.014)
+polygon_panel("WINDSCREEN",[
+(-.72,-1.30,1.27),(.72,-1.30,1.27),(.66,-.68,1.67),(-.66,-.68,1.67)],GLASS,"01_VEHICLE_BODY",.018)
+polygon_panel("REAR_SMART_GLASS",[
+(-.64,.68,1.66),(.64,.68,1.66),(.71,1.25,1.29),(-.71,1.25,1.29)],GLASS,"01_VEHICLE_BODY",.018)
+box("PANORAMIC_GLASS_ROOF", (0,0,1.735),(1.33,1.12,.028),GLASS,"01_VEHICLE_BODY",.12)
+# Hood, trunk and aero details.
+box("FRONT_BONNET_INSET",(0,-1.83,1.045),(1.48,.92,.028),PAINT,"01_VEHICLE_BODY",.11)
+box("REAR_DECK_INSET",(0,1.93,1.015),(1.42,.72,.026),PAINT,"01_VEHICLE_BODY",.10)
+box("FRONT_LOWER_AERO",(0,-2.34,.48),(1.55,.14,.12),TRIM,"01_VEHICLE_BODY",.04)
+box("REAR_DIFFUSER",(0,2.29,.48),(1.55,.18,.13),TRIM,"01_VEHICLE_BODY",.035)
+for side in [-1,1]:
+    box("SIDE_ROCKER_"+str(side),(side*.91,0,.48),(.11,3.55,.11),TRIM,"01_VEHICLE_BODY",.035)
+    box("DOOR_HANDLE_"+str(side),(side*.973,.03,.91),(.018,.34,.035),ALLOY,"08_LIGHTS_DETAILS",.012)
+    rod_between("SIDE_MIRROR_STALK_"+str(side),(side*.79,-.92,1.24),(side*1.02,-.91,1.31),.025,ALLOY,"08_LIGHTS_DETAILS")
+    box("DIGITAL_SIDE_MIRROR_"+str(side),(side*1.055,-.91,1.33),(.12,.22,.10),GLASS,"08_LIGHTS_DETAILS",.045)
+# Front and rear signature lighting.
+for side in [-1,1]:
+    box("FRONT_MATRIX_HEADLAMP_"+str(side),(side*.61,-2.405,.88),(.43,.055,.085),WHITE,"08_LIGHTS_DETAILS",.035)
+    box("REAR_LED_BLADE_"+str(side),(side*.56,2.405,.89),(.62,.05,.055),RED,"08_LIGHTS_DETAILS",.025)
+box("FRONT_LIGHTBAR",(0,-2.414,.82),(1.10,.028,.024),CYAN,"08_LIGHTS_DETAILS",.01)
+box("REAR_LIGHTBAR",(0,2.414,.84),(1.12,.028,.026),RED,"08_LIGHTS_DETAILS",.01)
+# Chassis frame and undertray.
+box("CHASSIS_MAIN",(0,0,.43),(1.62,4.28,.18),DARK,"02_CHASSIS",.045)
+for side in [-1,1]:
+    box("CHASSIS_RAIL_"+str(side),(side*.70,0,.39),(.13,4.42,.20),ALLOY,"02_CHASSIS",.035)
+for y in [-1.65,-.55,.65,1.55]:
+    box("CROSSMEMBER_"+str(y),(0,y,.38),(1.48,.12,.14),DARK,"02_CHASSIS",.025)
+# Battery: modular structural pack underneath cabin.
+box("BATTERY_PACK",(0,-.12,.285),(1.31,2.28,.18),DARK,"03_BATTERY",.045)
+box("BATTERY_COOLING_PLATE",(0,-.12,.385),(1.20,2.15,.035),ALLOY,"03_BATTERY",.012)
+for row,y in enumerate([-0.86,-.35,.16,.67]):
+    for col,x in enumerate([-.40,0,.40]):
+        box("BATTERY_MODULE_%02d"%(row*3+col+1),(x,y,.465),(.34,.43,.115),BATTERY,"03_BATTERY",.018)
+        box("CELL_BUS_LINK_%02d"%(row*3+col+1),(x,y,.526),(.22,.035,.012),COPPER,"03_BATTERY",.004)
+# Inverter above the rear drive unit, with three visible phase busbars.
+box("INVERTER_HOUSING",(0,.94,.91),(.60,.66,.22),ALLOY,"04_INVERTER",.055)
+box("INVERTER_LID",(0,.94,1.035),(.55,.61,.035),DARK,"04_INVERTER",.025)
+for i,(x,m) in enumerate([(-.17,CYAN),(0,AMBER),(.17,GREEN)]):
+    rod_between("INVERTER_PHASE_BUSBAR_"+str(i+1),(x,.70,.84),(x,.98,.84),.018,m,"04_INVERTER")
+for x in [-.22,.22]:
+    for y in [.72,1.16]:
+        cyl("INVERTER_BOLT",(x,y,1.06),.018,.012,ALLOY,"04_INVERTER",rot=(0,0,0),verts=16,edge=.002)
+# Power electronics cable from battery to inverter and inverter to motor.
+rod_between("HV_CABLE_BATTERY_TO_INVERTER",(0,.78,.54),(0,.80,.80),.035,CYAN,"04_INVERTER")
+rod_between("HV_CABLE_INVERTER_TO_MOTOR",(0,1.10,.79),(0,1.50,.62),.03,CYAN,"04_INVERTER")
+
+# PMSM motor: stator core, 3-phase copper windings, permanent-magnet rotor and shaft.
+motor_center=(0,1.66,.61)
+cyl("MOTOR_HOUSING",motor_center,.265,.60,DARK,"05_PMSM_MOTOR",edge=.025)
+cyl("MOTOR_STATOR",motor_center,.205,.49,ALLOY,"05_PMSM_MOTOR",edge=.012)
+# Copper winding loops around stator circumference, spaced as distributed coils.
+for i in range(12):
+    a=2*math.pi*i/12
+    y=motor_center[1]+.183*math.sin(a); z=motor_center[2]+.183*math.cos(a)
+    torus("STATOR_COPPER_COIL_%02d"%(i+1),(0,y,z),.052,.012,COPPER,"05_PMSM_MOTOR",rot=(0,math.pi/2,0))
+cyl("MOTOR_ROTOR",(0,1.66,.61),.105,.48,MAGNET,"05_PMSM_MOTOR",edge=.008)
+cyl("MOTOR_SHAFT",(0,1.66,.61),.042,.91,ALLOY,"05_PMSM_MOTOR",edge=.005)
+for i in range(8):
+    a=2*math.pi*i/8
+    y=1.66+.108*math.sin(a); z=.61+.108*math.cos(a)
+    o=box("ROTOR_PERMANENT_MAGNET_%02d"%(i+1),(0,y,z),(.31,.043,.026),MAGNET,"05_PMSM_MOTOR",.006)
+    o.rotation_euler[0]=a
+for x in [-.32,.32]:
+    torus("MOTOR_END_BEARING_"+str(x),(x,1.66,.61),.115,.018,ALLOY,"05_PMSM_MOTOR")
+# Reduction gearbox casing and visible two-stage gearset; shafts are parallel to X.
+box("REDUCTION_GEARBOX_CASE",(0,1.30,.60),(.54,.72,.44),DARK,"06_REDUCTION_DIFFERENTIAL",.09)
+cyl("REDUCTION_GEAR_SMALL",(0,1.12,.50),.105,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.006)
+cyl("REDUCTION_GEAR_LARGE",(0,1.47,.68),.185,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.008)
+for name,cy,cz,r,count in [("SMALL",1.12,.50,.105,14),("LARGE",1.47,.68,.185,24)]:
+    for i in range(count):
+        a=2*math.pi*i/count
+        y=cy+(r+.008)*math.sin(a); z=cz+(r+.008)*math.cos(a)
+        o=box("GEAR_"+name+"_TOOTH_%02d"%i,(0,y,z),(.13,.045,.027),ALLOY,"06_REDUCTION_DIFFERENTIAL",.006)
+        o.rotation_euler[0]=a
+# Differential housing / ring gear and left/right half shafts.
+cyl("DIFFERENTIAL_CASE",(0,1.75,.48),.19,.42,DARK,"06_REDUCTION_DIFFERENTIAL",edge=.02)
+torus("DIFFERENTIAL_RING_GEAR",(0,1.75,.48),.17,.022,ALLOY,"06_REDUCTION_DIFFERENTIAL")
+for side in [-1,1]:
+    rod_between("DRIVE_SHAFT_"+("L" if side<0 else "R"),(side*.14,1.75,.48),(side*.87,1.75,.40),.035,ALLOY,"06_REDUCTION_DIFFERENTIAL")
+# Four wheels, brake discs, hubs, 5-spoke aero rims and front/rear suspension arms.
+wheel_names=[]
+for axle,y in [("F",-1.50),("R",1.50)]:
+    for side,label in [(-1,"L"),(1,"R")]:
+        x=side*.99; z=.365; tag=axle+label
+        tire=cyl("WHEEL_"+tag,(x,y,z),.355,.235,RUBBER,"07_WHEELS_SUSPENSION",edge=.035)
+        wheel_names.append(tire.name)
+        # Outer sidewall lettering stripe and rim stack.
+        outerx=x+side*.122
+        torus("TYRE_SIDEWALL_RING_"+tag,(outerx,y,z),.275,.012,TRIM,"07_WHEELS_SUSPENSION")
+        cyl("BRAKE_DISC_"+tag,(outerx-side*.018,y,z),.235,.028,ALLOY,"07_WHEELS_SUSPENSION",edge=.008)
+        cyl("AERO_RIM_"+tag,(outerx+side*.02,y,z),.218,.035,DARK,"07_WHEELS_SUSPENSION",edge=.012)
+        cyl("WHEEL_HUB_"+tag,(outerx+side*.045,y,z),.065,.052,ALLOY,"07_WHEELS_SUSPENSION",edge=.008)
+        for k in range(5):
+            a=2*math.pi*k/5
+            yy=y+.145*math.sin(a); zz=z+.145*math.cos(a)
+            sp=box("AERO_SPOKE_"+tag+"_"+str(k),(outerx+side*.046,yy,zz),(.038,.052,.17),ALLOY,"07_WHEELS_SUSPENSION",.018)
+            sp.rotation_euler[0]=a
+        # Wishbone and damper geometry connect each hub toward the chassis.
+        rod_between("SUSPENSION_UPPER_ARM_"+tag,(side*.88,y-.10,z+.13),(side*.56,y-.26,.49),.035,DARK,"07_WHEELS_SUSPENSION")
+        rod_between("SUSPENSION_LOWER_ARM_"+tag,(side*.88,y+.10,z-.06),(side*.55,y+.27,.39),.045,ALLOY,"07_WHEELS_SUSPENSION")
+        rod_between("SUSPENSION_DAMPER_"+tag,(side*.84,y,.48),(side*.62,y+.05,.76),.045,DARK,"07_WHEELS_SUSPENSION")
+# Aero details, charge port and model branding.
+box("CHARGE_PORT_DOOR",(1.00,1.92,.91),(.024,.25,.24),TRIM,"08_LIGHTS_DETAILS",.035)
+box("CHARGE_PORT_INDICATOR",(1.015,1.92,.91),(.012,.14,.018),CYAN,"08_LIGHTS_DETAILS",.006)
+def text_obj(name,body_text,loc,size,material,collection,rot=(math.pi/2,0,0)):
+    cu=bpy.data.curves.new(name+"_Curve","FONT"); cu.body=body_text; cu.size=size; cu.extrude=.001
+    ob=bpy.data.objects.new(name,cu); ob.location=loc; ob.rotation_euler=rot; ob.data.materials.append(material)
+    collections[collection].objects.link(ob); return ob
+text_obj("FRONT_BADGE","EKO",(0,-2.43,.70),.12,ALLOY,"08_LIGHTS_DETAILS")
+text_obj("REAR_BADGE","EKOMOTION  |  V1",(0,2.44,.70),.10,ALLOY,"08_LIGHTS_DETAILS")
+# Electrical energy flow guides, kept separate from solid powertrain geometry.
+def curve_line(name,points,material,collection,r=.012):
+    c=bpy.data.curves.new(name+"_Curve","CURVE"); c.dimensions="3D"; c.bevel_depth=r; c.bevel_resolution=3
+    s=c.splines.new("POLY"); s.points.add(len(points)-1)
+    for p,co in zip(s.points,points): p.co=(*co,1)
+    ob=bpy.data.objects.new(name,c); ob.data.materials.append(material); collections[collection].objects.link(ob); return ob
+curve_line("HV_DC_FLOW_GUIDE",[(0,-.9,.60),(0,.60,.62),(0,.82,.82)],CYAN,"04_INVERTER",.014)
+curve_line("THREE_PHASE_FLOW_GUIDE",[(0,.99,.82),(0,1.28,.77),(0,1.50,.72)],AMBER,"05_PMSM_MOTOR",.012)
+curve_line("REGEN_RETURN_GUIDE",[(.10,1.5,.85),(.10,.9,.88),(.10,.35,.66)],GREEN,"03_BATTERY",.012)
+
+# Ground plane and studio stage.
+ground=box("STUDIO_FLOOR",(0,0,-.09),(200,200,.12),mat("Stage | Charcoal",(.025,.03,.04),.12,.62),"09_STAGE_CAMERAS",.01)
+def area_light(name,loc,power,color,size,target=(0,0,.8)):
+    bpy.ops.object.light_add(type="AREA",location=loc); o=bpy.context.object; o.name=name; o.data.energy=power; o.data.color=color; o.data.shape="DISK"; o.data.size=size
+    o.rotation_euler=(Vector(target)-o.location).to_track_quat("-Z","Y").to_euler()
+    return move_to_collection(o,"09_STAGE_CAMERAS")
+area_light("KEY_SOFTBOX",(4,-4,6),1500,(.73,.85,1),5)
+area_light("FILL_SOFTBOX",(-4,-1,3.5),1000,(.35,.58,1),4)
+area_light("REAR_RIM",(0,4,5),1800,(.2,.75,1),3)
+world=bpy.data.worlds.new("EkoMotion | Studio World") if not bpy.data.worlds else bpy.data.worlds[0]
+bpy.context.scene.world=world
+world.use_nodes=True; world.node_tree.nodes["Background"].inputs[0].default_value=(.022,.028,.04,1); world.node_tree.nodes["Background"].inputs[1].default_value=.35
+# Camera positioned for the main 3/4 view.
+bpy.ops.object.camera_add(location=(6.5,-8.3,3.35))
+cam=bpy.context.object; cam.name="CAMERA_MAIN_3Q"; cam.data.lens=48
+cam.rotation_euler=(Vector((0,0,.83))-cam.location).to_track_quat("-Z","Y").to_euler()
+move_to_collection(cam,"09_STAGE_CAMERAS")
+scene=bpy.context.scene; scene.camera=cam
+# Set a consistent Workbench preview renderer for the initial geometry review.
+scene.render.engine="BLENDER_WORKBENCH"
+scene.display.shading.light="STUDIO"; scene.display.shading.studio_light="paint.sl"
+scene.display.shading.color_type="MATERIAL"; scene.display.shading.show_shadows=True
+scene.display.shading.show_cavity=True; scene.display.shading.cavity_type="WORLD"
+scene.display.shading.cavity_ridge_factor=1.4; scene.display.shading.cavity_valley_factor=1.1
+scene.display.shading.background_type="WORLD"
+scene.render.resolution_x=512; scene.render.resolution_y=288; scene.render.resolution_percentage=100
+scene.render.image_settings.file_format="PNG"
+scene.view_settings.view_transform="Standard"
+scene.frame_start=1; scene.frame_end=36; scene.render.fps=12
+scene.render.filepath=os.path.join(OUT,"")
+scene.camera.data.dof.use_dof=False
+# Organise selection and select the body for a clean first-open project.
+bpy.ops.object.select_all(action="DESELECT")
+body.select_set(True); bpy.context.view_layer.objects.active=body
+# Set object display colours for Workbench previews.
+for ob in bpy.data.objects:
+    if ob.type=="MESH" and len(ob.data.materials):
+        ob.color=ob.data.materials[0].diffuse_color
+# Store a small metadata manifest alongside the editable native scene.
+manifest={
+ "asset":"EkoMotion V1","units":"metres","vehicle_length_m":4.92,"vehicle_width_m":2.11,
+ "wheelbase_m":3.0,"motor_architecture":"illustrative permanent-magnet synchronous motor",
+ "major_components":["BODY_SHELL","CHASSIS_MAIN","BATTERY_PACK","INVERTER_HOUSING","MOTOR_HOUSING","MOTOR_STATOR","MOTOR_ROTOR","MOTOR_SHAFT","REDUCTION_GEAR_SMALL","REDUCTION_GEAR_LARGE","DIFFERENTIAL_CASE","DRIVE_SHAFT_L","DRIVE_SHAFT_R"],
+ "wheel_objects":wheel_names,
+ "note":"Concept visualization. Dimensions and topology are explanatory design assumptions, not OEM engineering drawings."
+}
+with open(os.path.join(OUT,"EkoMotion_V1_manifest.json"),"w") as f: json.dump(manifest,f,indent=2)
+blend_path=os.path.join(OUT,"EkoMotion_V1_Prototype.blend")
+bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+print("EKOMOTION_BUILD_COMPLETE",json.dumps({"blend":blend_path,"objects":len(bpy.data.objects),"meshes":sum(o.type=="MESH" for o in bpy.data.objects),"collections":list(collections)}))
