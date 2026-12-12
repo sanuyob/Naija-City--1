@@ -224,7 +224,7 @@ for y in (-1.45,0,1.45):
     cube("EV_ChassisCrossmember_"+str(y),(0,y,.48),(1.45,.12,.15),MAT["alloy"],.035)
 
 # Traction battery pack under the floor, built from 12 modules.
-battery=cube("EV_TractionBattery_Pack",(0,.05,.61),(1.34,2.45,.23),MAT["battery"],.09)
+battery=cube("EV_TractionBattery_Pack",(0,.05,.70),(1.34,2.45,.23),MAT["battery"],.09)
 battery["energy_storage"]="Lithium-ion traction battery"
 battery["position"]="under floor"
 for row in range(2):
@@ -292,7 +292,7 @@ for label,x,y in wheel_specs:
     damper=cylinder("EV_Damper_"+label,(x*.82,y,.53),.035,.36,MAT["accent"],"Z",24)
 
 # Tyre/road contact demonstration platform.
-road=cube("EV_StudioRoad",(0,0,-.105),(14,18,.18),MAT["ground"],.02)
+road=cube("EV_StudioRoad",(0,0,-.085),(14,18,.18),MAT["ground"],.02)
 road["surface"]="road contact demonstration"
 for x in (-.94,.94):
     emissive_path("EV_RoadContactMarker_"+str(x),[(x,-2.2,.005),(x,2.2,.005)],MAT["accent"],.006)
@@ -389,7 +389,7 @@ for p in wheel_pivots:
     p.rotation_euler[0]=0
     p.keyframe_insert(data_path="rotation_euler",index=0,frame=596)
     p.rotation_euler[0]=-2*math.pi*1.3
-    p.keyframe_insert(data_path="rotation_euler",index=0,frame=363)
+    p.keyframe_insert(data_path="rotation_euler",index=0,frame=726)
 
 # Energy-flow materials pulse between drive and regenerative sections.
 def set_emission(mat, frames):
@@ -411,7 +411,7 @@ for obj in (force_arrow,arrow_tip):
     obj.hide_render=True; obj.keyframe_insert(data_path="hide_render",frame=1)
     obj.hide_render=False; obj.keyframe_insert(data_path="hide_render",frame=518)
     obj.hide_render=False; obj.keyframe_insert(data_path="hide_render",frame=594)
-    obj.hide_render=True; obj.keyframe_insert(data_path="hide_render",frame=298)
+    obj.hide_render=True; obj.keyframe_insert(data_path="hide_render",frame=596)
 
 # Output configuration: low-resolution animated approval preview, not final render.
 scene=bpy.context.scene
