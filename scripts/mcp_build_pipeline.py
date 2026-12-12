@@ -114,7 +114,7 @@ async def main():
         qa["contacts"]={}
         for a,b in [("BATTERY_PACK","CHASSIS_MAIN"),("MOTOR_HOUSING","REDUCTION_GEARBOX_CASE"),("WHEEL_FL","CHASSIS_MAIN"),("INVERTER_HOUSING","CHASSIS_MAIN")]:
             qa["contacts"][a+" <> "+b]=require_ok(await qa_session.call_tool("check_contacts",{"a":a,"b":b}),"check_contacts")
-        qa["floating"]=require_ok(await qa_session.call_tool("find_floating",{"names":["CHASSIS_MAIN","BATTERY_PACK","INVERTER_HOUSING","MOTOR_HOUSING","REDUCTION_GEARBOX_CASE","DIFFERENTIAL_CASE"],"ground_z":0.0}),"find_floating")
+        qa["floating"]=require_ok(await qa_session.call_tool("find_floating",{"names":["CHASSIS_MAIN","BATTERY_PACK","INVERTER_HOUSING","INVERTER_MOUNT_0.43_0.66","INVERTER_MOUNT_0.43_1.04","INVERTER_MOUNT_0.69_0.66","INVERTER_MOUNT_0.69_1.04","MOTOR_HOUSING","MOTOR_SHAFT","REDUCTION_GEARBOX_CASE","DIFFERENTIAL_CASE"],"ground_z":0.0}),"find_floating")
         checks=[
           {"type":"size","object":"BODY_SHELL","axis":"y","min":4.7,"max":5.1,"label":"Sedan body length"},
           {"type":"size","object":"BODY_SHELL","axis":"x","min":1.8,"max":2.05,"label":"Body width"},
