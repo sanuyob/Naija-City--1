@@ -208,19 +208,20 @@ for row,y in enumerate([-0.86,-.35,.16,.67]):
         box("BATTERY_MODULE_%02d"%(row*3+col+1),(x,y,.465),(.34,.43,.115),BATTERY,"03_BATTERY",.018)
         box("CELL_BUS_LINK_%02d"%(row*3+col+1),(x,y,.526),(.22,.035,.012),COPPER,"03_BATTERY",.004)
 # Inverter above the rear drive unit, with three visible phase busbars.
-box("INVERTER_HOUSING",(0,.98,1.12),(.60,.66,.22),ALLOY,"04_INVERTER",.055)
-box("INVERTER_LID",(0,.98,1.245),(.55,.61,.035),DARK,"04_INVERTER",.025)
-for i,(x,m) in enumerate([(-.17,CYAN),(0,AMBER),(.17,GREEN)]):
-    rod_between("INVERTER_PHASE_BUSBAR_"+str(i+1),(x,.72,1.02),(x,1.02,1.02),.018,m,"04_INVERTER")
-for x in [-.22,.22]:
-    for y in [.75,1.21]:
-        cyl("INVERTER_BOLT",(x,y,1.27),.018,.012,ALLOY,"04_INVERTER",rot=(0,0,0),verts=16,edge=.002)
-# Power electronics cable from battery to inverter and inverter to motor.
-rod_between("HV_CABLE_BATTERY_TO_INVERTER",(0,.78,.54),(0,.80,1.00),.035,CYAN,"04_INVERTER")
-rod_between("HV_CABLE_INVERTER_TO_MOTOR",(0,.75,1.00),(0,.43,.78),.03,CYAN,"04_INVERTER")
-for side in [-1,1]:
-    for y in [.76,1.18]:
-        rod_between("INVERTER_MOUNT_"+str(side)+"_"+str(y),(side*.22,y,.52),(side*.22,y,1.01),.026,ALLOY,"04_INVERTER")
+box("INVERTER_HOUSING",(.56,.85,.82),(.42,.56,.20),ALLOY,"04_INVERTER",.045)
+box("INVERTER_LID",(.56,.85,.936),(.38,.52,.025),DARK,"04_INVERTER",.018)
+for i,(x,m) in enumerate([(.46,CYAN),(.56,AMBER),(.66,GREEN)]):
+    rod_between("INVERTER_PHASE_BUSBAR_"+str(i+1),(x,.64,.95),(x,.93,.95),.014,m,"04_INVERTER")
+for x in [.40,.72]:
+    for y in [.64,1.06]:
+        cyl("INVERTER_BOLT",(x,y,.955),.014,.010,ALLOY,"04_INVERTER",rot=(0,0,0),verts=16,edge=.002)
+# Short HV cable runs connect the pack, inverter and motor without crossing
+# the main gearbox envelope.
+rod_between("HV_CABLE_BATTERY_TO_INVERTER",(.40,.67,.53),(.56,.58,.72),.028,CYAN,"04_INVERTER")
+rod_between("HV_CABLE_INVERTER_TO_MOTOR",(.56,.60,.74),(.20,.40,.76),.024,CYAN,"04_INVERTER")
+for x in [.43,.69]:
+    for y in [.66,1.04]:
+        rod_between("INVERTER_MOUNT_"+str(x)+"_"+str(y),(x,y,.52),(x,y,.72),.020,ALLOY,"04_INVERTER")
 
 # PMSM motor: hollow stator, three-phase copper windings, permanent-magnet rotor and shaft.
 # This package layout keeps the reduction gearbox aft of the motor with a clear interface.
