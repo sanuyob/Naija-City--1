@@ -1,0 +1,107 @@
+name: EkoMotion V1 Blender MCP previews
+
+on:
+  push:
+    branches:
+      - feature/ekomotion-v1-blender-mcp-production
+    paths:
+      - ".github/workflows/ekomotion-blender-preview.yml"
+      - "scripts/**"
+      - "docs/**"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ekomotion-v1-blender-preview
+  cancel-in-progress: false
+
+jobs:
+  build-and-inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      BLENDER_VERSION: "5.3.0"
+      BL_MCP_PORT: "9877"
+      BLENDER_PORT: "9876"
+      BLENDER_HOST: "127.0.0.1"
+      BLENDERMCP_DISABLE_TELEMETRY: "true"
+      DISABLE_TELEMETRY: "true"
+      BL_MCP_NO_PYTHON: "0"
+    steps:
+      - name: Check out production branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libxkbcommon0 libegl1 libgl1 \
+            libxi6 libxrender1 libxfixes3 libx11-6 libxxf86vm1 libxrandr2 \
+            libxinerama1 libxcursor1 libsm6 libice6 libdbus-1-3 libfontconfig1 \
+            libfreetype6 libwayland-client0
+          python -m pip install --upgrade pip
+          python -m pip install uv
+
+      - name: Download official Blender
+        run: |
+          set -euxo pipefail
+          mkdir -p "${RUNNER_TEMP}/blender"
+          ARCHIVE="blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          URL="https://download.blender.org/release/Blender5.3/${ARCHIVE}"
+          curl --fail --location --retry 3 "${URL}" -o "${RUNNER_TEMP}/${ARCHIVE}"
+          tar -xf "${RUNNER_TEMP}/${ARCHIVE}" -C "${RUNNER_TEMP}/blender"
+          BLENDER_BIN="$(find "${RUNNER_TEMP}/blender" -maxdepth 3 -type f -name blender -perm -111 | head -n 1)"
+          test -x "$BLENDER_BIN"
+          echo "BLENDER_BIN=$BLENDER_BIN" >> "$GITHUB_ENV"
+          "$BLENDER_BIN" --version | head -n 3
+
+      - name: Fetch the two required GitHub repositories
+        run: |
+          git clone --depth 1 https://github.com/ahujasid/mcp-for-blender.git "${RUNNER_TEMP}/mcp-for-blender"
+          git clone --depth 1 https://github.com/asedias/bl-mcp.git "${RUNNER_TEMP}/bl-mcp"
+          echo "MCP_FOR_BLENDER_REPO=${RUNNER_TEMP}/mcp-for-blender" >> "$GITHUB_ENV"
+          echo "BL_MCP_REPO=${RUNNER_TEMP}/bl-mcp" >> "$GITHUB_ENV"
+
+      - name: Install both Blender-side add-ons
+        run: |
+          set -euxo pipefail
+          ADDONS="${RUNNER_TEMP}/blender-user/scripts/addons"
+          mkdir -p "$ADDONS"
+          cp "${MCP_FOR_BLENDER_REPO}/addon.py" "$ADDONS/blender_mcp.py"
+          cp -a "${BL_MCP_REPO}/addon/bl_bridge" "$ADDONS/bl_bridge"
+          echo "BLENDER_USER_SCRIPTS=${RUNNER_TEMP}/blender-user/scripts" >> "$GITHUB_ENV"
+          echo "BLENDER_USER_CONFIG=${RUNNER_TEMP}/blender-user/config" >> "$GITHUB_ENV"
+          echo "BLENDER_USER_DATA=${RUNNER_TEMP}/blender-user/data" >> "$GITHUB_ENV"
+
+      - name: Install MCP server dependencies and test imports
+        run: |
+          uv sync --project "$BL_MCP_REPO"
+          uvx --python 3.12 --from "git+${{ github.server_url }}/ahujasid/mcp-for-blender" mcp-for-blender --help
+          uvx --python 3.12 --from "git+${{ github.server_url }}/asedias/bl-mcp" bl-mcp --help
+
+      - name: Build the car through Blender MCP and inspect with bl-mcp
+        run: |
+          mkdir -p artifacts
+          uv run --python 3.12 --with "mcp>=1.26.0,<2" python scripts/mcp_build_pipeline.py
+        env:
+          BLENDER_BIN: ${{ env.BLENDER_BIN }}
+          MCP_FOR_BLENDER_REPO: ${{ env.MCP_FOR_BLENDER_REPO }}
+          BL_MCP_REPO: ${{ env.BL_MCP_REPO }}
+
+      - name: Upload editable scene, QA report and approval previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: EkoMotion-V1-Blender-Approval-Previews
+          path: |
+            artifacts/**
+            blender-session.log
+          if-no-files-found: warn
+          retention-days: 14
