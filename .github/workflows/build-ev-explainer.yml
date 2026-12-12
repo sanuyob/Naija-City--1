@@ -58,6 +58,7 @@ jobs:
 
       - name: Install both Blender add-ons
         env:
+          BLENDER_USER_SCRIPTS: ${{ runner.temp }}/blender-user/5.0/scripts
           BLENDERMCP_ADDONS_DIR: ${{ runner.temp }}/blender-user/5.0/scripts/addons
           BL_MCP_PORT: "9877"
         run: |
@@ -70,6 +71,7 @@ jobs:
         env:
           EV_OUTPUT_DIR: ${{ github.workspace }}/ev-explainer/output
           GITHUB_WORKSPACE: ${{ github.workspace }}
+          BLENDER_USER_SCRIPTS: ${{ runner.temp }}/blender-user/5.0/scripts
           BLENDER_HOST: "127.0.0.1"
           BLENDER_PORT: "9876"
           BL_MCP_PORT: "9877"
