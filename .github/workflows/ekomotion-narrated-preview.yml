@@ -1,0 +1,91 @@
+name: EkoMotion V1 narrated video draft
+
+on:
+  push:
+    branches:
+      - feature/ekomotion-v1-narrated-video
+    paths:
+      - "video/trigger.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  render-narrated-draft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out video edit branch
+        uses: actions/checkout@v4
+
+      - name: Download approved-stage Blender preview artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: EkoMotion-V1-Blender-Approval-Previews
+          path: artifacts
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 49031868333
+
+      - name: Set up Python and Node
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: video/package.json
+
+      - name: Install media and font dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install --upgrade pip
+          python -m pip install edge-tts
+
+      - name: Generate Nigerian-English voiceover
+        run: python video/scripts/generate_voiceover.py
+
+      - name: Prepare looping picture assets
+        run: python video/scripts/prepare_assets.py
+
+      - name: Install Remotion
+        working-directory: video
+        run: npm install
+
+      - name: Ensure Remotion browser
+        working-directory: video
+        run: npx remotion browser ensure
+
+      - name: Render vertical narrated preview
+        working-directory: video
+        run: |
+          mkdir -p ../artifacts
+          npx remotion render src/index.tsx ElectricCarExplainer ../artifacts/EkoMotion_V1_Narrated_Draft.mp4 \
+            --codec=h264 --pixel-format=yuv420p --crf=20 --log=error
+
+      - name: Validate video, duration and narration
+        run: |
+          set -euo pipefail
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate -of json artifacts/EkoMotion_V1_Narrated_Draft.mp4
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,sample_rate,channels -of json artifacts/EkoMotion_V1_Narrated_Draft.mp4
+          DURATION="$(ffprobe -v error -show_entries format=duration -of csv=p=0 artifacts/EkoMotion_V1_Narrated_Draft.mp4)"
+          python -c "assert float('$DURATION') > 55, 'Narrated draft is unexpectedly short'"
+          test -s video/public/voiceover.mp3
+          cp video/public/voiceover.mp3 artifacts/EkoMotion_V1_Voiceover.mp3
+          cp video/README.md artifacts/VIDEO_DRAFT_README.md
+
+      - name: Upload narrated approval draft
+        uses: actions/upload-artifact@v4
+        with:
+          name: EkoMotion-V1-Narrated-Video-Draft
+          path: |
+            artifacts/EkoMotion_V1_Narrated_Draft.mp4
+            artifacts/EkoMotion_V1_Voiceover.mp3
+            artifacts/VIDEO_DRAFT_README.md
+          retention-days: 14
