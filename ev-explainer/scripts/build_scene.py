@@ -417,7 +417,7 @@ for obj in (force_arrow,arrow_tip):
 scene=bpy.context.scene
 scene.frame_start=1
 scene.frame_end=780
-scene.render.engine="BLENDER_EEVEE_NEXT"
+scene.render.engine="BLENDER_EEVEE"
 scene.render.resolution_x=480
 scene.render.resolution_y=854
 scene.render.resolution_percentage=100
@@ -443,7 +443,7 @@ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT,"EkoMotion_V1.blend"))
 manifest={
  "project":"EkoMotion V1 | How Does an Electric Car Actually Move?",
  "blender_version":bpy.app.version_string,
- "preview":{"width":480,"height":854,"fps":6,"frames":390,"duration_seconds":65},
+ "preview":{"width":480,"height":854,"fps":12,"frames":780,"duration_seconds":65},
  "objects":[{"name":o.name,"type":o.type,"dimensions":[round(v,4) for v in o.dimensions],"location":[round(v,4) for v in o.location]} for o in bpy.context.scene.objects],
  "critical_components":["EV_CarBody_MainShell","EV_TractionBattery_Pack","EV_Inverter_Housing","EV_PMSM_MotorHousing","EV_PMSM_StatorCore","EV_PMSM_Rotor_RotatingAssembly","EV_Reduction_InputPinion_Rotation","EV_Reduction_OutputGear_Rotation","EV_Differential_Case","EV_DriveHalfshaft_-1","EV_DriveHalfshaft_1"]
 }
