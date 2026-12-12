@@ -10,14 +10,14 @@ import {
 } from "remotion";
 
 const beats = [
-  {start:0,end:39,label:"THE QUESTION",caption:"No petrol. No engine roar. So what actually pushes an electric car forward?"},
-  {start:39,end:87,label:"01  TRACTION BATTERY",caption:"Under the floor, the battery stores energy. The controller requests motor torque."},
-  {start:87,end:114,label:"02  POWER ELECTRONICS",caption:"The inverter turns battery DC into controlled three-phase AC."},
-  {start:114,end:174,label:"03  ELECTRIC MOTOR",caption:"A rotating magnetic field in the stator pulls the permanent-magnet rotor around."},
-  {start:174,end:258,label:"04  REDUCTION GEAR + DIFFERENTIAL",caption:"The reduction gear trades motor speed for torque. The differential lets the wheels turn at different speeds."},
-  {start:258,end:297,label:"05  TYRE + ROAD",caption:"The tyres push back on the road. The road pushes the car forward."},
-  {start:297,end:363,label:"06  REGENERATIVE BRAKING",caption:"The wheels drive the motor as a generator. Some motion energy returns to the battery."},
-  {start:363,end:390,label:"SAME MOTOR. TWO JOBS.",caption:"Electricity → motion → energy recovery."},
+  {start:0,end:78,label:"THE QUESTION",caption:"No petrol. No engine roar. So what actually pushes an electric car forward?"},
+  {start:78,end:174,label:"01  TRACTION BATTERY",caption:"Under the floor, the battery stores energy. The controller requests motor torque."},
+  {start:174,end:228,label:"02  POWER ELECTRONICS",caption:"The inverter turns battery DC into controlled three-phase AC."},
+  {start:228,end:348,label:"03  ELECTRIC MOTOR",caption:"A rotating magnetic field in the stator pulls the permanent-magnet rotor around."},
+  {start:348,end:516,label:"04  REDUCTION GEAR + DIFFERENTIAL",caption:"The reduction gear trades motor speed for torque. The differential lets the wheels turn at different speeds."},
+  {start:516,end:594,label:"05  TYRE + ROAD",caption:"The tyres push back on the road. The road pushes the car forward."},
+  {start:594,end:726,label:"06  REGENERATIVE BRAKING",caption:"The wheels drive the motor as a generator. Some motion energy returns to the battery."},
+  {start:726,end:780,label:"SAME MOTOR. TWO JOBS.",caption:"Electricity → motion → energy recovery."},
 ];
 
 const VideoFrame: React.FC = () => {
@@ -57,8 +57,8 @@ export const VideoRoot: React.FC = () => (
   <Composition
     id="EVExplainer"
     component={VideoFrame}
-    durationInFrames={390}
-    fps={6}
+    durationInFrames={780}
+    fps={12}
     width={480}
     height={854}
   />
