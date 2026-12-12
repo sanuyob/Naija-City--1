@@ -163,7 +163,10 @@ BODY_SECTIONS=[
 body=cross_section_body("BODY_SHELL",BODY_SECTIONS,PAINT,"01_VEHICLE_BODY")
 # Distinct fastback cabin: roof panel sits above the glass instead of hiding it inside
 # a solid oval cabin volume.
-roof=box("CABIN_ROOF",(0,-.01,1.60),(1.52,1.48,.16),PAINT,"01_VEHICLE_BODY",.16)
+roof=cross_section_body("CABIN_ROOF",[
+(-.80,.52,1.61,.08),(-.63,.68,1.62,.12),(-.30,.75,1.63,.14),
+(.30,.75,1.63,.14),(.63,.68,1.62,.12),(.80,.52,1.61,.08)],
+PAINT,"01_VEHICLE_BODY")
 # Smoked glazing sits just outside the body shoulder, with sloped A/C pillars.
 for side,label in [(-1,"L"),(1,"R")]:
     x=side*.805
@@ -177,15 +180,15 @@ polygon_panel("WINDSCREEN",[
 (-.73,-1.20,1.12),(.73,-1.20,1.12),(.69,-.73,1.54),(-.69,-.73,1.54)],GLASS,"01_VEHICLE_BODY",.018)
 polygon_panel("REAR_SMART_GLASS",[
 (-.69,.73,1.54),(.69,.73,1.54),(.73,1.20,1.12),(-.73,1.20,1.12)],GLASS,"01_VEHICLE_BODY",.018)
-box("PANORAMIC_GLASS_ROOF",(0,-.01,1.688),(1.12,1.04,.018),GLASS,"01_VEHICLE_BODY",.13)
-# Hood, trunk and aero details.
-box("FRONT_BONNET_INSET",(0,-1.83,1.155),(1.48,.92,.028),PAINT,"01_VEHICLE_BODY",.11)
-box("REAR_DECK_INSET",(0,1.93,1.145),(1.42,.72,.026),PAINT,"01_VEHICLE_BODY",.10)
+box("PANORAMIC_GLASS_ROOF",(0,-.01,1.763),(.70,.86,.012),GLASS,"01_VEHICLE_BODY",.08)
+# Hood and rear deck remain integrated with the sculpted body shell; no raised plates.
 box("FRONT_LOWER_AERO",(0,-2.34,.48),(1.55,.14,.12),TRIM,"01_VEHICLE_BODY",.04)
 box("REAR_DIFFUSER",(0,2.29,.48),(1.55,.18,.13),TRIM,"01_VEHICLE_BODY",.035)
 for side in [-1,1]:
     box("SIDE_ROCKER_"+str(side),(side*.91,0,.48),(.11,3.55,.11),TRIM,"01_VEHICLE_BODY",.035)
     box("DOOR_HANDLE_"+str(side),(side*.973,.03,.91),(.018,.34,.035),ALLOY,"08_LIGHTS_DETAILS",.012)
+    for seam_y in [-.56,.78]:
+        rod_between("DOOR_PANEL_SEAM_"+label+"_"+str(seam_y),(side*.978,seam_y,.57),(side*.978,seam_y,.98),.004,TRIM,"08_LIGHTS_DETAILS")
     rod_between("SIDE_MIRROR_STALK_"+str(side),(side*.76,-.88,1.43),(side*.96,-.88,1.38),.018,ALLOY,"08_LIGHTS_DETAILS")
     box("DIGITAL_SIDE_MIRROR_"+str(side),(side*1.005,-.88,1.39),(.10,.18,.08),GLASS,"08_LIGHTS_DETAILS",.035)
 # Front and rear signature lighting.
@@ -310,6 +313,21 @@ def curve_line(name,points,material,collection,r=.012):
 curve_line("HV_DC_FLOW_GUIDE",[(0,-.9,.60),(0,.60,.62),(0,.82,.82)],CYAN,"04_INVERTER",.014)
 curve_line("THREE_PHASE_FLOW_GUIDE",[(0,.99,.82),(0,1.28,.77),(0,1.50,.72)],AMBER,"05_PMSM_MOTOR",.012)
 curve_line("REGEN_RETURN_GUIDE",[(.10,1.5,.85),(.10,.9,.88),(.10,.35,.66)],GREEN,"03_BATTERY",.012)
+
+# Flush wheel-arch accents make the tyre openings read clearly in profile.
+for side,label in [(-1,"L"),(1,"R")]:
+    for axle,y in [("F",-1.50),("R",1.50)]:
+        pts=[]
+        for k in range(19):
+            a=math.pi*k/18
+            pts.append((side*.978,y+.405*math.cos(a),.365+.405*math.sin(a)))
+        curve_line("WHEEL_ARCH_TRIM_"+axle+label,pts,TRIM,"08_LIGHTS_DETAILS",.018)
+    curve_line("BONNET_CHARACTER_LINE_"+label,
+       [(side*.62,-2.20,1.055),(side*.64,-1.88,1.13),(side*.64,-1.42,1.13)],
+       TRIM,"08_LIGHTS_DETAILS",.005)
+    curve_line("REAR_DECK_CHARACTER_LINE_"+label,
+       [(side*.62,1.42,1.12),(side*.62,1.88,1.10),(side*.56,2.22,.98)],
+       TRIM,"08_LIGHTS_DETAILS",.005)
 
 # Ground plane and studio stage.
 ground=box("STUDIO_FLOOR",(0,0,-.09),(200,200,.12),mat("Stage | Charcoal",(.025,.03,.04),.12,.62),"09_STAGE_CAMERAS",.01)
