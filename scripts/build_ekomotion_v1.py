@@ -247,21 +247,22 @@ for x in [-.32,.32]:
 rotor_members=[o for o in bpy.data.objects if o.name in {"MOTOR_ROTOR","MOTOR_SHAFT"} or o.name.startswith("ROTOR_PERMANENT_MAGNET_")]
 rotor_assembly=parent_in_place("MOTOR_ROTOR_ASSEMBLY",motor_center,rotor_members,"05_PMSM_MOTOR")
 # Two-speed-reduction teaching gear pair on parallel X axes, inside an aft case.
-box("REDUCTION_GEARBOX_CASE",(0,.82,.70),(.54,.62,.44),DARK,"06_REDUCTION_DIFFERENTIAL",.055)
-cyl("REDUCTION_GEAR_SMALL",(0,.22,.70),.105,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.006)
-cyl("REDUCTION_GEAR_LARGE",(0,.50,.70),.185,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.008)
+gear_axis_x=.48
+box("REDUCTION_GEARBOX_CASE",(gear_axis_x,.82,.70),(.30,.62,.44),DARK,"06_REDUCTION_DIFFERENTIAL",.055)
+cyl("REDUCTION_GEAR_SMALL",(gear_axis_x,.22,.70),.105,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.006)
+cyl("REDUCTION_GEAR_LARGE",(gear_axis_x,.50,.70),.185,.13,ALLOY,"06_REDUCTION_DIFFERENTIAL",edge=.008)
 for name,cy,cz,r,count in [("SMALL",.22,.70,.105,14),("LARGE",.50,.70,.185,24)]:
     for i in range(count):
         a=2*math.pi*i/count
         y=cy+(r+.008)*math.sin(a); z=cz+(r+.008)*math.cos(a)
-        o=box("GEAR_"+name+"_TOOTH_%02d"%i,(0,y,z),(.13,.045,.027),ALLOY,"06_REDUCTION_DIFFERENTIAL",.006)
+        o=box("GEAR_"+name+"_TOOTH_%02d"%i,(gear_axis_x,y,z),(.13,.045,.027),ALLOY,"06_REDUCTION_DIFFERENTIAL",.006)
         o.rotation_euler[0]=a
 small_members=[o for o in bpy.data.objects if o.name=="REDUCTION_GEAR_SMALL" or o.name.startswith("GEAR_SMALL_TOOTH_")]
 large_members=[o for o in bpy.data.objects if o.name=="REDUCTION_GEAR_LARGE" or o.name.startswith("GEAR_LARGE_TOOTH_")]
 parent_in_place("GEAR_SMALL_ASSEMBLY",(0,.22,.70),small_members,"06_REDUCTION_DIFFERENTIAL")
 parent_in_place("GEAR_LARGE_ASSEMBLY",(0,.50,.70),large_members,"06_REDUCTION_DIFFERENTIAL")
 # Output shaft takes reduced-speed torque to the differential case.
-rod_between("GEARBOX_OUTPUT_TO_DIFFERENTIAL",(0,.73,.70),(0,1.34,.50),.045,ALLOY,"06_REDUCTION_DIFFERENTIAL")
+rod_between("GEARBOX_OUTPUT_TO_DIFFERENTIAL",(gear_axis_x,.73,.70),(0,1.34,.50),.045,ALLOY,"06_REDUCTION_DIFFERENTIAL")
 # Differential and half-shafts are aligned to the rear axle centreline.
 cyl("DIFFERENTIAL_CASE",(0,1.50,.50),.19,.42,DARK,"06_REDUCTION_DIFFERENTIAL",edge=.02)
 torus("DIFFERENTIAL_RING_GEAR",(0,1.50,.50),.17,.022,ALLOY,"06_REDUCTION_DIFFERENTIAL")
@@ -369,7 +370,7 @@ for ob in bpy.data.objects:
         ob.color=ob.data.materials[0].diffuse_color
 # Store a small metadata manifest alongside the editable native scene.
 manifest={
- "asset":"EkoMotion V1","units":"metres","vehicle_length_m":4.92,"vehicle_width_m":2.23,"motor_center_m":[0,.22,.70],"gearbox_center_m":[0,.82,.70],"differential_center_m":[0,1.50,.50],
+ "asset":"EkoMotion V1","units":"metres","vehicle_length_m":4.92,"vehicle_width_m":2.23,"motor_center_m":[0,.22,.70],"gearbox_center_m":[.48,.82,.70],"differential_center_m":[0,1.50,.50],
  "wheelbase_m":3.0,"motor_architecture":"illustrative permanent-magnet synchronous motor",
  "major_components":["BODY_SHELL","CHASSIS_MAIN","BATTERY_PACK","INVERTER_HOUSING","MOTOR_HOUSING","MOTOR_STATOR","MOTOR_ROTOR","MOTOR_SHAFT","REDUCTION_GEAR_SMALL","REDUCTION_GEAR_LARGE","DIFFERENTIAL_CASE","DRIVE_SHAFT_L","DRIVE_SHAFT_R"],
  "wheel_objects":wheel_names,"animated_assemblies":["MOTOR_ROTOR_ASSEMBLY","GEAR_SMALL_ASSEMBLY","GEAR_LARGE_ASSEMBLY","WHEEL_ASSEMBLY_FL","WHEEL_ASSEMBLY_FR","WHEEL_ASSEMBLY_RL","WHEEL_ASSEMBLY_RR"],
