@@ -1,0 +1,39 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+import shutil
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT.parent / "artifacts"
+PUB = ROOT / "public"
+PUB.mkdir(parents=True, exist_ok=True)
+
+for name in ["car_loop.mp4", "powertrain_loop.mp4", "powertrain_reverse.mp4"]:
+    (PUB / name).unlink(missing_ok=True)
+
+shutil.copytree(ART / "stills", PUB / "stills", dirs_exist_ok=True)
+
+def repeat_clip(source: Path, target: Path, duration: int, reverse: bool = False) -> None:
+    filters = []
+    if reverse:
+        filters.append("reverse")
+    filters.extend(["fps=24", "scale=720:1280:force_original_aspect_ratio=increase", "crop=720:1280", "format=yuv420p"])
+    vf = ",".join(filters)
+    cmd = [
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-stream_loop", "-1", "-i", str(source),
+        "-t", str(duration), "-an", "-vf", vf,
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        "-movflags", "+faststart", str(target),
+    ]
+    subprocess.run(cmd, check=True)
+
+repeat_clip(ART / "EkoMotion_V1_Car_Turntable_Preview.mp4", PUB / "car_loop.mp4", 16)
+repeat_clip(ART / "EkoMotion_V1_Powertrain_Preview.mp4", PUB / "powertrain_loop.mp4", 16)
+repeat_clip(ART / "EkoMotion_V1_Powertrain_Preview.mp4", PUB / "powertrain_reverse.mp4", 16, reverse=True)
+
+for required in ["car_loop.mp4", "powertrain_loop.mp4", "powertrain_reverse.mp4", "stills/side.png"]:
+    if not (PUB / required).exists():
+        raise FileNotFoundError(PUB / required)
+print("Video source clips and stills prepared.")
