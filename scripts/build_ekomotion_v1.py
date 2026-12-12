@@ -212,7 +212,7 @@ for row,y in enumerate([-0.86,-.35,.16,.67]):
         box("CELL_BUS_LINK_%02d"%(row*3+col+1),(x,y,.526),(.22,.035,.012),COPPER,"03_BATTERY",.004)
 # Inverter above the rear drive unit, with three visible phase busbars.
 box("INVERTER_HOUSING",(.56,.85,.82),(.42,.56,.20),ALLOY,"04_INVERTER",.045)
-box("INVERTER_LID",(.56,.85,.936),(.38,.52,.025),DARK,"04_INVERTER",.018)
+box("INVERTER_LID",(.56,.85,.9325),(.38,.52,.025),DARK,"04_INVERTER",.018)
 for i,(x,m) in enumerate([(.46,CYAN),(.56,AMBER),(.66,GREEN)]):
     rod_between("INVERTER_PHASE_BUSBAR_"+str(i+1),(x,.64,.95),(x,.93,.95),.014,m,"04_INVERTER")
 for x in [.40,.72]:
