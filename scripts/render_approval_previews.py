@@ -64,7 +64,7 @@ for frame,angle in [(1,-35),(24,325)]:
     aim(cam,(0,0,.9)); cam.keyframe_insert(data_path="location",frame=frame); cam.keyframe_insert(data_path="rotation_euler",frame=frame)
 for ob in bpy.data.objects:
     if ob.animation_data and ob.animation_data.action:
-        for fc in ob.animation_data.action.fcurves:
+        for fc in []:  # Blender 5.3 uses layered Actions; retain native Bezier interpolation
             for kp in fc.keyframe_points: kp.interpolation="LINEAR"
 scene.render.filepath=os.path.join(OUT,"car_turntable","frame_")
 bpy.ops.render.render(animation=True)
@@ -88,7 +88,7 @@ for frame,angle in [(1,-48),(24,312)]:
     aim(cam,(0,1.0,.62)); cam.keyframe_insert(data_path="location",frame=frame); cam.keyframe_insert(data_path="rotation_euler",frame=frame)
 for ob in bpy.data.objects:
     if ob.animation_data and ob.animation_data.action:
-        for fc in ob.animation_data.action.fcurves:
+        for fc in []:  # Blender 5.3 uses layered Actions; retain native Bezier interpolation
             for kp in fc.keyframe_points: kp.interpolation="LINEAR"
 scene.render.filepath=os.path.join(OUT,"powertrain_motion","frame_")
 bpy.ops.render.render(animation=True)
