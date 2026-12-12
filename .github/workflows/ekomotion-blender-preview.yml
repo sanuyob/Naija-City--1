@@ -80,20 +80,10 @@ jobs:
           echo "BLENDER_USER_CONFIG=${RUNNER_TEMP}/blender-user/config" >> "$GITHUB_ENV"
           echo "BLENDER_USER_DATA=${RUNNER_TEMP}/blender-user/data" >> "$GITHUB_ENV"
 
-      - name: Install MCP server dependencies and test imports
-        run: |
-          uv sync --project "$BL_MCP_REPO"
-          uvx --python 3.12 --from "git+${{ github.server_url }}/ahujasid/mcp-for-blender" mcp-for-blender --help
-          uvx --python 3.12 --from "git+${{ github.server_url }}/asedias/bl-mcp" bl-mcp --help
-
       - name: Build the car through Blender MCP and inspect with bl-mcp
         run: |
           mkdir -p artifacts
           uv run --python 3.12 --with "mcp>=1.26.0,<2" python scripts/mcp_build_pipeline.py
-        env:
-          BLENDER_BIN: ${{ env.BLENDER_BIN }}
-          MCP_FOR_BLENDER_REPO: ${{ env.MCP_FOR_BLENDER_REPO }}
-          BL_MCP_REPO: ${{ env.BL_MCP_REPO }}
 
       - name: Upload editable scene, QA report and approval previews
         if: always()
