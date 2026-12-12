@@ -137,15 +137,16 @@ def gear(name, center, radius, depth, teeth, mat, axis="X"):
     for p in parts: parent_keep_world(p,pivot)
     return pivot
 
+def scaled_frame(frame):
+    return 1 if frame == 1 else frame * 2
+
 def animate_rotation(obj, start, end, turns, axis=0):
+    # Blender 5 uses layered Actions; keyframe_insert is version-safe here.
+    start, end = scaled_frame(start), scaled_frame(end)
     obj.rotation_euler[axis]=0
     obj.keyframe_insert(data_path="rotation_euler", index=axis, frame=start)
     obj.rotation_euler[axis]=turns*2*math.pi
     obj.keyframe_insert(data_path="rotation_euler", index=axis, frame=end)
-    if obj.animation_data and obj.animation_data.action:
-        for fc in obj.animation_data.action.fcurves:
-            for k in fc.keyframe_points:
-                k.interpolation="LINEAR"
 
 def emissive_path(name, pts, mat, radius=.018):
     cu=bpy.data.curves.new(name,"CURVE")
@@ -364,22 +365,18 @@ shots=[
  (390,(7,-8,3.5),(0,0,.85)),
 ]
 for fr,loc,look in shots:
+    fr=scaled_frame(fr)
     cam.location=loc; cam.keyframe_insert(data_path="location",frame=fr)
     target.location=look; target.keyframe_insert(data_path="location",frame=fr)
-# Linear camera moves are smooth between shot keys but retain deliberate beats.
-for obj in (cam,target):
-    if obj.animation_data and obj.animation_data.action:
-        for fc in obj.animation_data.action.fcurves:
-            for kp in fc.keyframe_points:
-                kp.interpolation="BEZIER"
+# Keep Blender 5's native interpolation; no deprecated Action.fcurves access.
 
 # Cutaway reveal: exterior panels off during the mechanism explanation.
 exterior=[body,bonnet,trunk,cabin,roof,windshield,rear_glass,*side_glass]
 for ob in exterior:
     ob.hide_render=False; ob.keyframe_insert(data_path="hide_render",frame=1)
-    ob.hide_render=True; ob.keyframe_insert(data_path="hide_render",frame=40)
-    ob.hide_render=True; ob.keyframe_insert(data_path="hide_render",frame=363)
-    ob.hide_render=False; ob.keyframe_insert(data_path="hide_render",frame=364)
+    ob.hide_render=True; ob.keyframe_insert(data_path="hide_render",frame=80)
+    ob.hide_render=True; ob.keyframe_insert(data_path="hide_render",frame=726)
+    ob.hide_render=False; ob.keyframe_insert(data_path="hide_render",frame=728)
 
 # Motor, pinion, output gear and driven wheels visibly rotate.
 animate_rotation(rotor_pivot,115,258,12,0)
@@ -390,7 +387,7 @@ for i,p in enumerate(wheel_pivots):
 # Direction reverses during regenerative braking.
 for p in wheel_pivots:
     p.rotation_euler[0]=0
-    p.keyframe_insert(data_path="rotation_euler",index=0,frame=298)
+    p.keyframe_insert(data_path="rotation_euler",index=0,frame=596)
     p.rotation_euler[0]=-2*math.pi*1.3
     p.keyframe_insert(data_path="rotation_euler",index=0,frame=363)
 
@@ -400,7 +397,7 @@ def set_emission(mat, frames):
     key="Emission Strength"
     for fr,val in frames:
         bs.inputs[key].default_value=val
-        bs.inputs[key].keyframe_insert(data_path="default_value",frame=fr)
+        bs.inputs[key].keyframe_insert(data_path="default_value",frame=scaled_frame(fr))
 set_emission(MAT["energy"],[(1,0),(40,3.5),(258,3.5),(298,0),(390,0)])
 set_emission(MAT["regen"],[(1,0),(297,0),(298,3.5),(363,3.5),(364,0),(390,0)])
 set_emission(MAT["amber"],[(1,0),(114,0),(115,2.7),(258,2.7),(259,0),(390,0)])
@@ -412,19 +409,19 @@ arrow_tip=cube("EV_RoadReaction_ArrowTip",(1.62,-1.46,.18),(.04,.18,.12),MAT["re
 arrow_tip.rotation_euler[2]=math.pi/4
 for obj in (force_arrow,arrow_tip):
     obj.hide_render=True; obj.keyframe_insert(data_path="hide_render",frame=1)
-    obj.hide_render=False; obj.keyframe_insert(data_path="hide_render",frame=259)
-    obj.hide_render=False; obj.keyframe_insert(data_path="hide_render",frame=297)
+    obj.hide_render=False; obj.keyframe_insert(data_path="hide_render",frame=518)
+    obj.hide_render=False; obj.keyframe_insert(data_path="hide_render",frame=594)
     obj.hide_render=True; obj.keyframe_insert(data_path="hide_render",frame=298)
 
 # Output configuration: low-resolution animated approval preview, not final render.
 scene=bpy.context.scene
 scene.frame_start=1
-scene.frame_end=390
+scene.frame_end=780
 scene.render.engine="BLENDER_EEVEE_NEXT"
 scene.render.resolution_x=480
 scene.render.resolution_y=854
 scene.render.resolution_percentage=100
-scene.render.fps=6
+scene.render.fps=12
 scene.render.image_settings.file_format="PNG"
 scene.render.image_settings.color_mode="RGBA"
 scene.render.filepath=os.path.join(FRAMES,"ev_")
