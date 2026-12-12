@@ -34,8 +34,9 @@ async def main():
             code=BUILD.read_text(encoding="utf-8")
             result=await s.call_tool("execute_blender_code",{"code":code,"user_prompt":"Build and save the EkoMotion V1 electric-car explainer scene with a detailed exterior, traction battery, inverter, PMSM, reduction gears, differential, wheels and animated cutaway shots."})
             report["mcp_for_blender"]["build_result"]=[getattr(c,"text",str(c)) for c in result.content]
-            if result.isError:
-                raise RuntimeError("Blender MCP scene build returned an error: "+str(report["mcp_for_blender"]["build_result"]))
+            build_text="\n".join(report["mcp_for_blender"]["build_result"])
+            if result.isError or "Error executing code" in build_text:
+                raise RuntimeError("Blender MCP scene build returned an error: "+build_text)
     # Run the quantitative geometry inspector against the same live Blender session.
     bl_params=StdioServerParameters(command="uv",args=["run","--project","/tmp/bl-mcp","bl-mcp"],env=env,cwd="/tmp/bl-mcp")
     async with stdio_client(bl_params) as (r,w):
@@ -46,42 +47,37 @@ async def main():
             report["bl_mcp"]["tools"]=[t.name for t in tools.tools]
             status=await s.call_tool("status",{})
             report["bl_mcp"]["status"]=[getattr(c,"text",str(c)) for c in status.content]
-            # Use each tool's advertised input schema; do not guess parameter names.
-            targets={
-              "measure":"EV_CarBody_MainShell",
-              "check_mesh":"EV_CarBody_MainShell",
-              "check_symmetry":"EV_CarBody_MainShell",
-              "find_floating":"EV_TractionBattery_Pack",
-              "check_contacts":"EV_Tyre_FL"
-            }
-            for tool_name,obj in targets.items():
+            schemas={name:(byname[name].inputSchema or {}) for name in ["measure","check_mesh","check_symmetry","find_floating","check_contacts","scene_tree","render_sheet"] if name in byname}
+            report["bl_mcp"]["schemas"]=schemas
+            # Run measured checks against the full set of critical components.
+            component_names=[
+              "EV_CarBody_MainShell","EV_Undertray","EV_ChassisRail_-1","EV_ChassisRail_1",
+              "EV_TractionBattery_Pack","EV_Inverter_Housing","EV_PMSM_MotorHousing",
+              "EV_PMSM_StatorCore","EV_PMSM_Rotor_RotatingAssembly","EV_Motor_OutputShaft",
+              "EV_Reduction_InputPinion_Rotation","EV_Reduction_OutputGear_Rotation",
+              "EV_Differential_Case","EV_DriveHalfshaft_-1","EV_DriveHalfshaft_1",
+              "EV_Tyre_FL","EV_Tyre_FR","EV_Tyre_RL","EV_Tyre_RR"
+            ]
+            calls=[
+              ("measure",{"names":component_names}),
+              ("check_symmetry",{"names":["EV_CarBody_MainShell"]}),
+              ("find_floating",{"ground_z":0}),
+              ("check_contacts",{"a":"EV_TractionBattery_Pack","b":"EV_ChassisRail_-1"}),
+              ("check_contacts",{"a":"EV_Reduction_InputPinion_Core","b":"EV_Reduction_OutputGear_Core"}),
+              ("check_contacts",{"a":"EV_Tyre_FL","b":"EV_StudioRoad"})
+            ]
+            for name in component_names:
+                calls.append(("check_mesh",{"name":name}))
+            for tool_name,args in calls:
                 if tool_name not in byname:
-                    report["bl_mcp"][tool_name]={"skipped":"tool not exposed by installed server"}
+                    report["bl_mcp"].setdefault("checks",[]).append({"tool":tool_name,"skipped":"not exposed"})
                     continue
-                schema=byname[tool_name].inputSchema or {}
-                props=schema.get("properties",{})
-                required=schema.get("required",[])
-                args={}
-                for k,p in props.items():
-                    typ=p.get("type")
-                    low=k.lower()
-                    if low in ("object","name","object_name","target","mesh","part"):
-                        args[k]=obj
-                    elif low in ("objects","names","targets","meshes") and typ=="array":
-                        args[k]=[obj]
-                    elif low in ("ground_z","z") and tool_name=="find_floating":
-                        args[k]=0
-                    elif low in ("wait","timeout"):
-                        args[k]=30
-                    elif k in required and typ=="string":
-                        args[k]=obj
-                    elif k in required and typ=="array":
-                        args[k]=[obj]
                 try:
                     res=await s.call_tool(tool_name,args)
-                    report["bl_mcp"][tool_name]={"args":args,"result":[getattr(c,"text",str(c)) for c in res.content],"isError":res.isError}
+                    entry={"tool":tool_name,"args":args,"result":[getattr(c,"text",str(c)) for c in res.content],"isError":res.isError}
                 except Exception as e:
-                    report["bl_mcp"][tool_name]={"args":args,"error":str(e)}
+                    entry={"tool":tool_name,"args":args,"error":str(e)}
+                report["bl_mcp"].setdefault("checks",[]).append(entry)
             for tool_name in ("scene_tree","render_sheet"):
                 if tool_name in byname:
                     try:
