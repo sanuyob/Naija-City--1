@@ -417,11 +417,12 @@ for obj in (force_arrow,arrow_tip):
 scene=bpy.context.scene
 scene.frame_start=1
 scene.frame_end=780
+scene.frame_step=2
 engine_ids = bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items.keys()
 scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engine_ids else "BLENDER_EEVEE"
 scene.render.resolution_x=480
 scene.render.resolution_y=854
-scene.render.resolution_percentage=100
+scene.render.resolution_percentage=50
 scene.render.fps=12
 scene.render.image_settings.file_format="PNG"
 scene.render.image_settings.color_mode="RGBA"
@@ -431,7 +432,7 @@ scene.render.use_file_extension=True
 scene.render.image_settings.color_depth="8"
 scene.render.resolution_percentage=100
 try:
-    scene.eevee.taa_render_samples=16
+    scene.eevee.taa_render_samples=4
 except Exception:
     pass
 scene.view_settings.view_transform="AgX"

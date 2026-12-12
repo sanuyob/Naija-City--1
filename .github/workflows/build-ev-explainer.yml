@@ -114,8 +114,9 @@ jobs:
           mkdir -p "$EV_OUTPUT_DIR/frames"
           "$BLENDER_BIN" -b "$EV_OUTPUT_DIR/EkoMotion_V1.blend" -a --threads 2 \
             > "$EV_OUTPUT_DIR/blender-preview-render.log" 2>&1
-          ffmpeg -y -framerate 12 -start_number 1 \
-            -i "$EV_OUTPUT_DIR/frames/ev_%04d.png" \
+          ffmpeg -y -pattern_type glob -framerate 6 \
+            -i "$EV_OUTPUT_DIR/frames/ev_*.png" \
+            -vf "fps=12,scale=480:854:flags=bilinear" \
             -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p \
             -movflags +faststart "$EV_OUTPUT_DIR/blender-preview.mp4"
           ffmpeg -y -i "$EV_OUTPUT_DIR/blender-preview.mp4" \
