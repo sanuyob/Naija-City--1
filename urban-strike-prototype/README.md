@@ -1,29 +1,32 @@
 # URBAN STRIKE — District 01
 
-A small third-person open-world shooter prototype. This first milestone is single-player with AI opponents; Photon multiplayer is intentionally not connected yet.
+A small third-person shooter and driving prototype. This first milestone is single-player with AI opponents; Photon multiplayer is not connected yet.
 
-## Play the browser preview
+## Play now — no installation or sign-in
 
-Open the public browser build: **[Play URBAN STRIKE](https://htmlpreview.github.io/?https://github.com/sanuyob/Naija-City--1/blob/main/urban-strike-prototype/play3.html)**
+**[OPEN URBAN STRIKE — PLAY IN YOUR BROWSER](https://raw.githack.com/sanuyob/Naija-City--1/main/urban-strike-prototype/play3.html)**
 
-The browser build is served as a raw HTML page through raw.githack.com. GitHub Pages could not be enabled by the connected GitHub integration because it lacks the repository Pages administration permission.
+The browser game is served directly from this public GitHub source file by raw.githack. It does not depend on GitHub Pages, a Unity login, a remote monitor or a physical keyboard. The direct link has been opened and checked in a browser.
 
-The browser build includes a small urban district, a player character, three raider bots, a Warlord boss, a rifle, a drivable coupe, vehicle steering/throttle/braking, and collision damage.
+On an Android phone, open the link in Chrome. The touch controls appear automatically:
+- Left joystick: walk, steer and accelerate/reverse.
+- Drag the right side of the screen: rotate the camera.
+- FIRE: shoot.
+- RELOAD: refill the magazine.
+- DRIVE / ENTER: get into or leave the coupe.
+- BRAKE: slow the vehicle.
 
-### Controls
+Desktop controls: WASD/arrows move or drive; mouse moves the camera; click fires; R reloads; F enters/exits the coupe; Space brakes.
 
-| Action | Desktop | Touch |
-|---|---|---|
-| Move on foot | WASD / arrows | Left joystick |
-| Aim camera | Mouse (click game first) | Drag right side |
-| Shoot | Left mouse | FIRE |
-| Reload | R | RELOAD |
-| Enter / exit car | F near car | DRIVE |
-| Drive / reverse | W / S | Joystick up/down |
-| Steer | A / D | Joystick left/right |
-| Brake | Space | BRAKE |
+## What's in this browser build
 
-The demo uses a browser-based Three.js renderer. It runs as a public browser preview from the GitHub source. It is a lightweight visual/gameplay preview, not a Unity WebGL build.
+- A compact urban street with buildings, roadside props and street lighting.
+- A third-person player and mobile touch controls.
+- Three raiders and a Warlord boss with health bars and basic pursuit/attack behaviour.
+- A drivable coupe with throttle, reverse, steering, braking, wheel spin and collision-speed damage.
+- Vehicle condition that drops after hard impacts and disables the car when exhausted.
+
+This is a lightweight browser gameplay preview made with Three.js. It is not a Unity WebGL build or an installable Android APK. Geometry, bot behaviour and vehicle physics are prototype-level rather than a finished AAA simulation.
 
 ## Unity source
 
@@ -36,39 +39,23 @@ The Unity source lives in `UnityProject/Assets/UrbanStrike`. It contains:
 - Three pursuing enemy bots and a higher-health boss.
 - A four-wheel vehicle using Unity WheelColliders, suspension and rear-wheel drive.
 - Enter/exit vehicle interaction.
-- Impact-speed-based vehicle damage and disabled-car state.
+- Impact-speed-based vehicle damage and a disabled-car state.
 - Runtime mobile joystick, fire, reload, jump, drive and brake controls.
 
-### Open and build in Unity
-
-1. Install a Unity Editor version supported by your development machine.
-2. Create a new **3D Core** project.
-3. Copy `UnityProject/Assets/UrbanStrike` into the new project's `Assets` folder.
-4. Wait for scripts to compile.
-5. Select **Urban Strike → Build Small City Prototype** from the Unity menu.
-6. Open `Assets/UrbanStrike/Scenes/UrbanStrike_SmallCity.unity` and press Play.
-7. For Android, switch the Build Settings target to Android and build to a device.
-
-### Unity controls
-
-Desktop: WASD move; right mouse + mouse movement look; left mouse shoot; R reload; Left Shift sprint; F enter/exit vehicle; WASD drive/steer; Space brake.
-
-Touch: left joystick; right-side drag to aim/orbit; FIRE, RELOAD, JUMP, DRIVE and BRAKE buttons.
+The Unity source has not been built into a Unity player or APK in this environment. Unity's Editor requires account sign-in and licence activation; that step is separate from the browser game link above.
 
 ## Current scope and known limitations
 
-- The city is a greybox prototype, not a finished open world.
-- Vehicle handling is a tunable WheelCollider prototype, not a calibrated real-world tyre/gearbox simulation.
-- Crash damage affects vehicle condition and eventually disables driving; deformable panels, glass breakage and a repair interaction are future work.
+- The city is a small prototype district, not a finished open world.
+- Vehicle handling is a tunable prototype, not a calibrated real-world tyre or gearbox simulation.
+- Crash damage affects vehicle condition; deformable panels, glass breakage and a repair interaction are future work.
 - AI uses lightweight steering and line-of-sight logic; it does not use a baked NavMesh.
 - No multiplayer, missions, persistent saves, account system or anti-cheat is included.
-- The Unity C# source has not been compiled by a Unity Editor in this build environment. The browser preview has been rendered and its enter/drive interaction smoke-tested; build the Unity scene locally using the steps above.
 
 ## Project layout
 
-- `index.html` — GitHub Pages playable preview.
-- `Preview/index.html` — same browser preview source.
+- `play3.html` — current browser-playable build.
+- `index.html` — browser preview entry point.
 - `UnityProject/Assets/UrbanStrike/Scripts` — Unity runtime scripts.
-- `UnityProject/Assets/UrbanStrike/Editor/PrototypeSceneBuilder.cs` — one-click scene generator.
+- `UnityProject/Assets/UrbanStrike/Editor/PrototypeSceneBuilder.cs` — original one-click scene generator.
 - `README.md` — setup and gameplay notes.
-
