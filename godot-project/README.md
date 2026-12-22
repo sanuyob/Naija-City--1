@@ -1,0 +1,57 @@
+# Urban Strike — District 01 (Godot 4.8)
+
+A single-player third-person urban shooter and driving prototype. It was ported from the supplied Unity C# gameplay files to native Godot 4.8 GDScript because Unity C# components cannot run directly in Godot.
+
+## Engine
+- Godot Engine 4.8 stable
+- GDScript
+- Compatibility renderer for Web / OpenGL ES portability
+- Physics-based VehicleBody3D with four VehicleWheel3D wheels
+- Web export is configured as single-threaded for broad mobile browser support
+
+## Play
+The public browser build is intended to be played on Android Chrome using on-screen touch controls:
+- Left virtual joystick to move or steer/throttle
+- Drag the right side of the screen to look
+- FIRE, RELOAD, DRIVE, BRAKE and JUMP buttons
+
+Desktop:
+- WASD / arrow keys to move or drive
+- Mouse to look; click to capture mouse
+- Left click to fire
+- R to reload
+- F to enter / exit the coupe
+- Space to jump or brake
+
+## First district
+- Market street, cross-street and warehouse access road
+- Multi-storey retail and residential buildings
+- Textured façades, brick, asphalt, concrete and glass
+- Windows, balconies, shop signage, awnings and rooftop water tanks
+- Utility poles, cables, streetlights, palm trees, kiosk, bus shelter and street furniture
+- Sandbag positions, road barriers and supply crates
+- Player operator, three raider AI enemies and a Warlord boss
+- Drivable coupe with suspension, wheel steering, acceleration, reverse, braking and crash damage
+
+## Project structure
+- project.godot — Godot project settings
+- scenes/main.tscn — main scene
+- scripts/main.gd — procedural district and setup
+- scripts/player.gd — player controller, health, firearm and camera
+- scripts/enemy.gd — raider and boss AI
+- scripts/vehicle.gd — coupe handling and crash damage
+- scripts/hud.gd — touch HUD and status displays
+- scripts/virtual_joystick.gd — on-screen analogue joystick
+- assets/materials/ — ambientCG PBR surface maps
+- export_presets.cfg — Web export preset
+
+## Scope / limitations
+- The browser version is a prototype, not a complete commercial open world.
+- AI uses lightweight pursuit and raycast line-of-sight rather than a baked navigation mesh.
+- The car uses Godot's VehicleBody3D / VehicleWheel3D physics and is tuneable prototype handling, not a calibrated real-world tyre simulation.
+- Collision damage reduces condition and eventually disables the vehicle; deformable panels, breakable glass and repairs remain future work.
+- Photon multiplayer is intentionally not part of this first AI-only milestone.
+- A native Android APK has not yet been exported; the playable browser build is the first publishing target.
+
+## Credits
+See ASSET-LICENSES.txt for the ambientCG CC0 texture credits.
