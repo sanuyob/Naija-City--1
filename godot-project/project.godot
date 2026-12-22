@@ -1,0 +1,66 @@
+; Engine configuration file.
+; Urban Strike — District 01 (Godot 4.8)
+
+config_version=5
+
+[application]
+config/name="Urban Strike - District 01"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/description="Single-player third-person urban shooter prototype with AI enemies and a drivable car."
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/handheld/orientation=1
+
+[input]
+move_forward={
+"deadzone": 0.2,
+"events": []
+}
+move_back={
+"deadzone": 0.2,
+"events": []
+}
+move_left={
+"deadzone": 0.2,
+"events": []
+}
+move_right={
+"deadzone": 0.2,
+"events": []
+}
+jump={
+"deadzone": 0.2,
+"events": []
+}
+fire={
+"deadzone": 0.2,
+"events": []
+}
+reload={
+"deadzone": 0.2,
+"events": []
+}
+interact={
+"deadzone": 0.2,
+"events": []
+}
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+textures/default_filters/anisotropic_filtering_level=4
+environment/defaults/default_clear_color=Color(0.52, 0.63, 0.7, 1)
+
+[physics]
+3d/default_gravity=18.0
+3d/physics_engine="Jolt Physics"
+
+[gui]
+theme/default_font_multichannel_signed_distance_field=true
