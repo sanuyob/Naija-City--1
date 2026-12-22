@@ -4,7 +4,9 @@ A small third-person open-world shooter prototype. This first milestone is singl
 
 ## Play the browser preview
 
-Open the deployed GitHub Pages site: **[Play URBAN STRIKE](./)**
+Open the public browser build: **[Play URBAN STRIKE](https://htmlpreview.github.io/?https://github.com/sanuyob/Naija-City--1/blob/main/urban-strike-prototype/play3.html)**
+
+This browser build is served through HTMLPreview from the public GitHub source. GitHub Pages itself could not be enabled by the connected GitHub integration because it lacks the repository Pages administration permission.
 
 The browser build includes a small urban district, a player character, three raider bots, a Warlord boss, a rifle, a drivable coupe, vehicle steering/throttle/braking, and collision damage.
 
