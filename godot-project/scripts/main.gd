@@ -1,0 +1,628 @@
+extends Node3D
+
+const PLAYER_SCRIPT = preload("res://scripts/player.gd")
+const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
+const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
+const HUD_SCRIPT = preload("res://scripts/hud.gd")
+
+var player: UrbanPlayer
+var car: UrbanCoupe
+var hud: UrbanHUD
+var enemies: Array[RaiderAI] = []
+var _materials: Dictionary = {}
+
+func _ready() -> void:
+	_setup_input()
+	_setup_world_environment()
+	_load_materials()
+	_build_district_ground()
+	_build_road_network()
+	_build_buildings()
+	_build_street_props()
+	_build_combat_cover()
+	_spawn_player()
+	_spawn_car()
+	_spawn_enemies()
+	_spawn_hud()
+
+func _setup_input() -> void:
+	_add_key("move_forward", KEY_W)
+	_add_key("move_forward", KEY_UP)
+	_add_key("move_back", KEY_S)
+	_add_key("move_back", KEY_DOWN)
+	_add_key("move_left", KEY_A)
+	_add_key("move_left", KEY_LEFT)
+	_add_key("move_right", KEY_D)
+	_add_key("move_right", KEY_RIGHT)
+	_add_key("jump", KEY_SPACE)
+	_add_key("interact", KEY_F)
+	_add_key("reload", KEY_R)
+	_add_mouse_action("fire", MOUSE_BUTTON_LEFT)
+	InputMap.add_action("brake")
+	_add_key("brake", KEY_SPACE)
+
+func _add_key(action_name: String, key_code: Key) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	var event := InputEventKey.new()
+	event.keycode = key_code
+	event.physical_keycode = key_code
+	InputMap.action_add_event(action_name, event)
+
+func _add_mouse_action(action_name: String, button_index: MouseButton) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	var event := InputEventMouseButton.new()
+	event.button_index = button_index
+	InputMap.action_add_event(action_name, event)
+
+func _setup_world_environment() -> void:
+	var world_env := WorldEnvironment.new()
+	world_env.name = "District_Atmosphere"
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.19, 0.35, 0.49)
+	sky_material.sky_horizon_color = Color(0.76, 0.78, 0.72)
+	sky_material.ground_bottom_color = Color(0.14, 0.16, 0.15)
+	sky_material.ground_horizon_color = Color(0.47, 0.48, 0.43)
+	sky_material.sun_angle_max = 18.0
+	sky_material.use_debanding = true
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_sky_contribution = 0.72
+	environment.ambient_light_energy = 0.8
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.12
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.62, 0.69, 0.7)
+	environment.fog_density = 0.0018
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.28
+	world_env.environment = environment
+	add_child(world_env)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Late_Afternoon_Sun"
+	sun.rotation_degrees = Vector3(-43, -31, 0)
+	sun.light_color = Color(1.0, 0.84, 0.67)
+	sun.light_energy = 1.55
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 95.0
+	add_child(sun)
+
+	var fill := DirectionalLight3D.new()
+	fill.name = "Sky_Fill"
+	fill.rotation_degrees = Vector3(-22, 148, 0)
+	fill.light_color = Color(0.53, 0.68, 0.81)
+	fill.light_energy = 0.28
+	fill.shadow_enabled = false
+	add_child(fill)
+
+func _load_materials() -> void:
+	_materials["road"] = _pbr("Road001", "Road001_1K-JPG", Vector3(10, 14, 1), 0.0, 0.94)
+	_materials["concrete"] = _pbr("Concrete036", "Concrete036_1K-JPG", Vector3(3, 5, 1), 0.0, 0.9)
+	_materials["facade"] = _pbr("Facade021A", "Facade021A_1K-JPG", Vector3(2, 3, 1), 0.05, 0.66)
+	_materials["brick"] = _pbr("Bricks061", "Bricks061_1K-JPG", Vector3(3, 3, 1), 0.0, 0.86)
+	_materials["glass"] = _mat(Color(0.1, 0.24, 0.29), 0.42, 0.2)
+	_materials["dark_metal"] = _mat(Color(0.045, 0.06, 0.065), 0.68, 0.36)
+	_materials["aged_metal"] = _mat(Color(0.13, 0.25, 0.22), 0.42, 0.4)
+	_materials["lane"] = _mat(Color(0.88, 0.83, 0.7), 0.0, 0.5)
+	_materials["kerb"] = _mat(Color(0.46, 0.46, 0.42), 0.0, 0.86)
+	_materials["plaster"] = _mat(Color(0.62, 0.54, 0.43), 0.0, 0.83)
+	_materials["wood"] = _mat(Color(0.3, 0.18, 0.1), 0.0, 0.9)
+	_materials["foliage"] = _mat(Color(0.09, 0.27, 0.12), 0.0, 0.9)
+	_materials["leaf"] = _mat(Color(0.21, 0.37, 0.13), 0.0, 0.9)
+	_materials["sandbag"] = _mat(Color(0.48, 0.38, 0.23), 0.0, 0.96)
+	_materials["sign"] = _mat(Color(0.78, 0.3, 0.08), 0.05, 0.56)
+	_materials["warm"] = _mat(Color(1.0, 0.76, 0.43), 0.0, 0.32)
+	_materials["rubber"] = _mat(Color(0.025, 0.03, 0.034), 0.0, 0.94)
+	_materials["wheel"] = _mat(Color(0.13, 0.15, 0.16), 0.82, 0.28)
+
+func _pbr(folder: String, prefix: String, tiling: Vector3, metallic: float, roughness: float) -> StandardMaterial3D:
+	var base := "res://assets/materials/%s/%s" % [folder, prefix]
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = load(base + "_Color.jpg")
+	material.uv1_scale = tiling
+	material.metallic = metallic
+	material.roughness = roughness
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var normal_path := base + "_NormalGL.jpg"
+	if ResourceLoader.exists(normal_path):
+		material.normal_enabled = true
+		material.normal_texture = load(normal_path)
+		material.normal_scale = 0.8
+	var rough_path := base + "_Roughness.jpg"
+	if ResourceLoader.exists(rough_path):
+		material.roughness_texture = load(rough_path)
+	var ao_path := base + "_AmbientOcclusion.jpg"
+	if ResourceLoader.exists(ao_path):
+		material.ao_enabled = true
+		material.ao_texture = load(ao_path)
+		material.ao_light_affect = 0.45
+	return material
+
+func _mat(color: Color, metallic: float = 0.0, roughness: float = 0.8) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metallic
+	material.roughness = roughness
+	return material
+
+func _box_mesh(parent: Node3D, mesh_name: String, pos: Vector3, dimensions: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = mesh_name
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	instance.mesh = mesh
+	instance.position = pos
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(instance)
+	return instance
+
+func _static_box(parent: Node3D, object_name: String, pos: Vector3, dimensions: Vector3, material: Material) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = object_name
+	body.position = pos
+	parent.add_child(body)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	collision.shape = shape
+	body.add_child(collision)
+	_box_mesh(body, object_name + "_Mesh", Vector3.ZERO, dimensions, material)
+	return body
+
+func _cylinder(parent: Node3D, mesh_name: String, pos: Vector3, radius: float, height: float, material: Material, top_radius: float = -1.0) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = mesh_name
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius if top_radius < 0.0 else top_radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 14
+	instance.mesh = mesh
+	instance.position = pos
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(instance)
+	return instance
+
+func _sphere(parent: Node3D, mesh_name: String, pos: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = mesh_name
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	mesh.radial_segments = 12
+	mesh.rings = 8
+	instance.mesh = mesh
+	instance.position = pos
+	instance.scale = size
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(instance)
+	return instance
+
+func _build_district_ground() -> void:
+	_static_box(self, "District_Base", Vector3(0, -0.76, 0), Vector3(132, 1.45, 136), _materials["concrete"])
+	_static_box(self, "Main_Asphalt_Road", Vector3(0, -0.035, 0), Vector3(18, 0.12, 126), _materials["road"])
+	_static_box(self, "Market_Cross_Street", Vector3(0, -0.03, 20), Vector3(116, 0.13, 13), _materials["road"])
+	_static_box(self, "Warehouse_Access_Road", Vector3(0, -0.03, -31), Vector3(116, 0.13, 9), _materials["road"])
+	_static_box(self, "West_Pavement", Vector3(-11.15, 0.065, 0), Vector3(4.3, 0.22, 126), _materials["concrete"])
+	_static_box(self, "East_Pavement", Vector3(11.15, 0.065, 0), Vector3(4.3, 0.22, 126), _materials["concrete"])
+	_static_box(self, "Cross_Street_Walk_North", Vector3(0, 0.065, 28.25), Vector3(116, 0.22, 2.7), _materials["concrete"])
+	_static_box(self, "Cross_Street_Walk_South", Vector3(0, 0.065, 11.75), Vector3(116, 0.22, 2.7), _materials["concrete"])
+
+func _build_road_network() -> void:
+	for z in range(-60, 61, 5):
+		_box_mesh(self, "Center_Lane_Dash", Vector3(0, 0.038, z), Vector3(0.13, 0.025, 2.6), _materials["lane"])
+		_box_mesh(self, "West_Edge_Line", Vector3(-8.3, 0.038, z), Vector3(0.08, 0.02, 2.8), _materials["lane"])
+		_box_mesh(self, "East_Edge_Line", Vector3(8.3, 0.038, z), Vector3(0.08, 0.02, 2.8), _materials["lane"])
+		_box_mesh(self, "West_Kerb", Vector3(-9.05, 0.17, z), Vector3(0.28, 0.32, 3.85), _materials["kerb"])
+		_box_mesh(self, "East_Kerb", Vector3(9.05, 0.17, z), Vector3(0.28, 0.32, 3.85), _materials["kerb"])
+		_box_mesh(self, "West_Pavement_Joint", Vector3(-11.2, 0.19, z + 1.92), Vector3(4.0, 0.01, 0.035), _materials["dark_metal"])
+		_box_mesh(self, "East_Pavement_Joint", Vector3(11.2, 0.19, z + 1.92), Vector3(4.0, 0.01, 0.035), _materials["dark_metal"])
+	for i in range(-4, 5):
+		_box_mesh(self, "Zebra_Crossing_North", Vector3(i * 1.85, 0.045, 27.7), Vector3(1.05, 0.025, 4.0), _materials["lane"])
+		_box_mesh(self, "Zebra_Crossing_South", Vector3(i * 1.85, 0.045, 12.3), Vector3(1.05, 0.025, 4.0), _materials["lane"])
+	_box_mesh(self, "Stop_Line_North", Vector3(0, 0.05, 31.3), Vector3(16.6, 0.025, 0.15), _materials["lane"])
+	_box_mesh(self, "Stop_Line_South", Vector3(0, 0.05, 8.7), Vector3(16.6, 0.025, 0.15), _materials["lane"])
+	for side in [-1, 1]:
+		_box_mesh(self, "Road_Median_Arrow", Vector3(side * 4.1, 0.055, 37), Vector3(0.16, 0.025, 1.6), _materials["lane"]).rotation.y = PI * 0.5 if side < 0 else 0.0
+
+func _build_buildings() -> void:
+	_build_building("OBA MARKET", Vector3(-23, 0, 39), 25, 17, 12, 90, _materials["brick"], true, 2, "OBA MARKET", "PROVISIONS  •  MOBILE ACCESSORIES", Color(0.82, 0.31, 0.07))
+	_build_building("CITY VIEW APARTMENTS", Vector3(-23, 0, 4), 23, 18, 20, 90, _materials["plaster"], false, 5, "CITY VIEW", "RESIDENTIAL SUITES", Color(0.12, 0.27, 0.32))
+	_build_building("AUTO SERVICE", Vector3(-23, 0, -34), 24, 18, 10, 90, _materials["dark_metal"], true, 1, "AUTO SERVICE", "TYRES  •  REPAIRS  •  PARTS", Color(0.72, 0.2, 0.08))
+	_build_building("PALM GROVE PLAZA", Vector3(23, 0, 39), 27, 17, 14, -90, _materials["facade"], true, 3, "PALM GROVE", "FASHION  •  FOOD  •  ELECTRONICS", Color(0.08, 0.25, 0.29))
+	_build_building("BLOCK 17 RESIDENCES", Vector3(23, 0, 2), 25, 18, 22, -90, _materials["brick"], false, 5, "BLOCK 17", "RESIDENCES", Color(0.57, 0.25, 0.1))
+	_build_building("DISTRICT DEPOT", Vector3(23, 0, -37), 26, 20, 12, -90, _materials["plaster"], true, 1, "DISTRICT DEPOT", "CARGO  •  LOGISTICS", Color(0.14, 0.22, 0.25))
+	_build_billboard(Vector3(-13.6, 10.5, 39), "DISTRICT 01", "THE CITY NEVER SLEEPS")
+	_build_billboard(Vector3(13.6, 11.0, -35), "URBAN STRIKE", "MARKET DISTRICT")
+
+func _build_building(building_name: String, center: Vector3, width: float, depth: float, height: float, yaw: float, wall_material: Material, retail: bool, floors: int, sign_text: String, subtitle: String, sign_color: Color) -> void:
+	var root := StaticBody3D.new()
+	root.name = building_name
+	root.position = center
+	root.rotation.y = deg_to_rad(yaw)
+	add_child(root)
+	var collision := CollisionShape3D.new()
+	var body_shape := BoxShape3D.new()
+	body_shape.size = Vector3(width, height, depth)
+	collision.shape = body_shape
+	collision.position.y = height * 0.5
+	root.add_child(collision)
+	_box_mesh(root, "Main_Structure", Vector3(0, height * 0.5, 0), Vector3(width, height, depth), wall_material)
+	var front := depth * 0.5
+	_box_mesh(root, "Street_Facade", Vector3(0, height * 0.5, front + 0.08), Vector3(width * 0.96, height * 0.94, 0.13), wall_material)
+	_box_mesh(root, "Shop_Fascia", Vector3(0, 3.48, front + 0.24), Vector3(width * 0.94, 0.92, 0.24), _materials["dark_metal"])
+	var sign_mat := _mat(sign_color, 0.04, 0.48)
+	_box_mesh(root, "Shop_Signboard", Vector3(0, 3.56, front + 0.39), Vector3(width * 0.78, 0.61, 0.07), sign_mat)
+	_label(root, sign_text, Vector3(0, 3.56, front + 0.45), 32, Color.WHITE, width * 0.82)
+	_label(root, subtitle, Vector3(0, 2.91, front + 0.34), 15, Color(0.95, 0.88, 0.75), width * 0.85)
+	var bays := maxi(3, floori(width / 4.0))
+	var bay_width := width * 0.88 / bays
+	for i in range(bays):
+		var x := -width * 0.44 + bay_width * (i + 0.5)
+		if i == bays / 2:
+			_box_mesh(root, "Shop_Door_Frame", Vector3(x, 1.52, front + 0.28), Vector3(bay_width * 0.64, 2.8, 0.22), _materials["dark_metal"])
+			_box_mesh(root, "Tinted_Shop_Door", Vector3(x, 1.52, front + 0.41), Vector3(bay_width * 0.55, 2.63, 0.05), _materials["glass"])
+			_box_mesh(root, "Door_Handle", Vector3(x + bay_width * 0.18, 1.52, front + 0.46), Vector3(0.035, 0.42, 0.035), _materials["warm"])
+		else:
+			_box_mesh(root, "Shop_Window_Frame", Vector3(x, 1.56, front + 0.25), Vector3(bay_width * 0.82, 2.55, 0.21), _materials["dark_metal"])
+			_box_mesh(root, "Shopfront_Glass", Vector3(x, 1.56, front + 0.38), Vector3(bay_width * 0.74, 2.4, 0.04), _materials["glass"])
+			_box_mesh(root, "Shop_Window_Sill", Vector3(x, 0.24, front + 0.39), Vector3(bay_width * 0.84, 0.12, 0.28), _materials["kerb"])
+		if i % 2 == 0:
+			_box_mesh(root, "Roller_Shutter_Housing", Vector3(x, 2.93, front + 0.26), Vector3(bay_width * 0.82, 0.11, 0.24), _materials["aged_metal"])
+			for slat in range(7):
+				_box_mesh(root, "Shutter_Slat", Vector3(x, 0.55 + slat * 0.27, front + 0.42), Vector3(bay_width * 0.68, 0.025, 0.035), _materials["dark_metal"])
+	for floor_index in range(1, floors):
+		var y := 4.5 + (floor_index - 1) * 3.05
+		var upper_bays := maxi(3, floori(width / 3.7))
+		var spacing := width * 0.86 / upper_bays
+		for i in range(upper_bays):
+			var x := -width * 0.43 + spacing * (i + 0.5)
+			var window_width := spacing * 0.64
+			_box_mesh(root, "Window_Reveal", Vector3(x, y, front + 0.18), Vector3(window_width + 0.24, 1.95, 0.16), _materials["dark_metal"])
+			_box_mesh(root, "Window_Glazing", Vector3(x, y, front + 0.28), Vector3(window_width, 1.78, 0.035), _materials["glass"])
+			_box_mesh(root, "Window_Mullion", Vector3(x, y, front + 0.32), Vector3(0.045, 1.78, 0.025), _materials["aged_metal"])
+			_box_mesh(root, "Window_Transom", Vector3(x, y + 0.24, front + 0.32), Vector3(window_width, 0.045, 0.025), _materials["aged_metal"])
+			_box_mesh(root, "Window_Sill", Vector3(x, y - 1.0, front + 0.32), Vector3(window_width + 0.2, 0.12, 0.3), _materials["kerb"])
+			if (i + floor_index) % 3 == 0 and floor_index < floors - 1:
+				_box_mesh(root, "Balcony_Slab", Vector3(x, y - 1.18, front + 0.72), Vector3(spacing * 0.94, 0.18, 1.08), _materials["concrete"])
+				_box_mesh(root, "Balcony_Top_Rail", Vector3(x, y - 0.35, front + 1.19), Vector3(spacing * 0.9, 0.065, 0.065), _materials["dark_metal"])
+				_box_mesh(root, "Balcony_Bottom_Rail", Vector3(x, y - 1.04, front + 1.19), Vector3(spacing * 0.9, 0.06, 0.06), _materials["dark_metal"])
+				for post in range(7):
+					var px := x - spacing * 0.43 + post * spacing * 0.86 / 6.0
+					_box_mesh(root, "Balcony_Spindle", Vector3(px, y - 0.69, front + 1.19), Vector3(0.035, 0.72, 0.035), _materials["dark_metal"])
+		if floor_index % 2 == 0:
+			_box_mesh(root, "External_AC_Compressor", Vector3(-width * 0.36, y - 1.24, front + 0.4), Vector3(0.72, 0.48, 0.42), _materials["dark_metal"])
+	for floor_index in range(floors):
+		_box_mesh(root, "Facade_Floor_Band", Vector3(0, 3.95 + floor_index * 3.05, front + 0.2), Vector3(width * 0.98, 0.16, 0.25), _materials["kerb"])
+	_box_mesh(root, "Roof_Parapet", Vector3(0, height + 0.45, front), Vector3(width + 0.18, 0.9, 0.42), wall_material)
+	_box_mesh(root, "Roof_Coping", Vector3(0, height + 0.94, front), Vector3(width + 0.4, 0.12, 0.55), _materials["concrete"])
+	_cylinder(root, "Roof_Water_Tank", Vector3(width * 0.26, height + 1.5, 0), 0.88, 2.25, _materials["dark_metal"])
+	if retail:
+		_box_mesh(root, "Shop_Awning", Vector3(0, 3.0, front + 1.0), Vector3(width * 0.92, 0.14, 1.4), sign_mat)
+		for stripe in range(7):
+			var sx := -width * 0.44 + stripe * width * 0.88 / 6.0
+			_box_mesh(root, "Awning_Seam", Vector3(sx, 2.91, front + 1.0), Vector3(0.035, 0.055, 1.26), _materials["lane"])
+	_label(root, "NO PARKING", Vector3(width * 0.34, 2.2, front + 0.49), 14, Color(1.0, 0.67, 0.32), 2.8)
+
+func _label(parent: Node3D, text_value: String, pos: Vector3, size: int, color: Color, _max_width: float = 8.0) -> Label3D:
+	var label := Label3D.new()
+	label.text = text_value
+	label.position = pos
+	label.font_size = size
+	label.pixel_size = 0.0045
+	label.modulate = color
+	label.outline_size = 5
+	label.outline_modulate = Color(0.025, 0.035, 0.04, 0.96)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.rotation.y = PI
+	parent.add_child(label)
+	return label
+
+func _build_billboard(pos: Vector3, title: String, subtitle: String) -> void:
+	var root := Node3D.new()
+	root.name = "Billboard_" + title
+	root.position = pos
+	add_child(root)
+	_box_mesh(root, "Board_Back", Vector3.ZERO, Vector3(6.5, 2.2, 0.3), _materials["dark_metal"])
+	_box_mesh(root, "Board_Face", Vector3(0, 0, -0.18), Vector3(6.2, 2.0, 0.06), _materials["sign"])
+	_label(root, title, Vector3(0, 0.42, -0.22), 40, Color.WHITE, 6.0)
+	_label(root, subtitle, Vector3(0, -0.4, -0.22), 17, Color(1.0, 0.9, 0.76), 6.0)
+	_static_box(root, "Billboard_Pole", Vector3(0, -2.0, 0), Vector3(0.23, 4.0, 0.23), _materials["dark_metal"])
+
+func _build_street_props() -> void:
+	for z in range(-50, 51, 17):
+		_build_street_lamp(Vector3(-13, 0, z))
+		_build_street_lamp(Vector3(13, 0, z + 8))
+		_build_palm(Vector3(-15.5, 0, z + 4), 5.3)
+		_build_palm(Vector3(15.5, 0, z - 4), 5.6)
+	_build_power_pole(Vector3(-16, 0, -20))
+	_build_power_pole(Vector3(16, 0, 30))
+	_build_cable(Vector3(-16, 7.6, -20), Vector3(16, 7.6, 30))
+	_build_cable(Vector3(-16, 7.25, -20), Vector3(16, 7.25, 30))
+	_build_kiosk(Vector3(-14, 0, 27.5), "COLD DRINKS")
+	_build_kiosk(Vector3(14, 0, -10.5), "PHONE REPAIRS")
+	_build_bench(Vector3(-12.3, 0, 7), 90)
+	_build_bin(Vector3(12.5, 0, 22))
+	_build_bin(Vector3(-12.5, 0, -26))
+	_build_bus_shelter(Vector3(13.5, 0, 46))
+	for z in range(-55, 56, 11):
+		_build_drain(Vector3(-8.75, 0.04, z))
+		_build_drain(Vector3(8.75, 0.04, z + 3))
+	_build_manhole(Vector3(-3.4, 0.05, -4.5))
+	_build_manhole(Vector3(4.8, 0.05, 37))
+
+func _build_street_lamp(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "Street_Lamp"
+	root.position = pos
+	add_child(root)
+	_cylinder(root, "Lamp_Post", Vector3(0, 3.0, 0), 0.095, 6.0, _materials["dark_metal"])
+	_box_mesh(root, "Lamp_Arm", Vector3(0.38, 5.65, 0.35), Vector3(0.9, 0.08, 0.08), _materials["dark_metal"])
+	_box_mesh(root, "LED_Fixture", Vector3(0.78, 5.57, 0.35), Vector3(0.46, 0.12, 0.32), _materials["warm"])
+	var light := OmniLight3D.new()
+	light.position = Vector3(0.78, 5.38, 0.35)
+	light.light_color = Color(1.0, 0.73, 0.45)
+	light.light_energy = 0.45
+	light.omni_range = 7.5
+	root.add_child(light)
+
+func _build_palm(pos: Vector3, height: float) -> void:
+	var root := Node3D.new()
+	root.name = "Palm_Tree"
+	root.position = pos
+	add_child(root)
+	_cylinder(root, "Palm_Trunk", Vector3(0, height * 0.5, 0), 0.22, height, _materials["wood"], 0.13)
+	for i in range(6):
+		_cylinder(root, "Trunk_Ring", Vector3(0, 0.7 + i * 0.68, 0), 0.23 - i * 0.012, 0.06, _materials["kerb"])
+	for i in range(10):
+		var angle := i * TAU / 10.0
+		var leaf := _box_mesh(root, "Palm_Frond", Vector3(cos(angle) * 1.0, height + 0.1, sin(angle) * 1.0), Vector3(2.8, 0.075, 0.24), _materials["leaf"] if i % 3 == 0 else _materials["foliage"])
+		leaf.rotation = Vector3(deg_to_rad(-20), -angle, deg_to_rad(18))
+	_sphere(root, "Crown_Core", Vector3(0, height, 0), Vector3(0.55, 0.5, 0.55), _materials["leaf"])
+
+func _build_power_pole(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "Utility_Pole"
+	root.position = pos
+	add_child(root)
+	_cylinder(root, "Concrete_Pole", Vector3(0, 3.8, 0), 0.22, 7.6, _materials["kerb"])
+	_box_mesh(root, "Crossbar", Vector3(0, 7.0, 0), Vector3(2.8, 0.13, 0.13), _materials["dark_metal"])
+	for x in [-1, 0, 1]:
+		_cylinder(root, "Insulator", Vector3(x * 1.05, 7.22, 0), 0.12, 0.36, _materials["aged_metal"])
+	_box_mesh(root, "Utility_Box", Vector3(0.38, 4.5, 0.25), Vector3(0.6, 0.85, 0.42), _materials["dark_metal"])
+
+func _build_cable(a: Vector3, b: Vector3) -> void:
+	var previous := a
+	for i in range(1, 13):
+		var t := float(i) / 12.0
+		var next := a.lerp(b, t)
+		next.y -= sin(t * PI) * 1.1
+		var direction := next - previous
+		var segment := _cylinder(self, "Overhead_Power_Cable", (previous + next) * 0.5, 0.016, direction.length(), _materials["dark_metal"])
+		segment.quaternion = Quaternion(Vector3.UP, direction.normalized())
+		previous = next
+
+func _build_kiosk(pos: Vector3, title: String) -> void:
+	var root := Node3D.new()
+	root.name = "Roadside_Kiosk_" + title.replace(" ", "_")
+	root.position = pos
+	add_child(root)
+	_static_box(root, "Kiosk_Base", Vector3(0, 1.0, 0), Vector3(3.2, 2.0, 2.4), _materials["wood"])
+	_box_mesh(root, "Kiosk_Counter", Vector3(0, 1.17, 1.26), Vector3(3.3, 0.22, 0.32), _materials["concrete"])
+	_box_mesh(root, "Kiosk_Awning", Vector3(0, 2.25, 0), Vector3(3.65, 0.15, 2.8), _materials["sign"])
+	for x in [-1.5, 0.0, 1.5]:
+		_box_mesh(root, "Kiosk_Post", Vector3(x, 1.35, 0.9), Vector3(0.08, 2.2, 0.08), _materials["dark_metal"])
+	_label(root, title, Vector3(0, 2.45, 1.2), 18, Color.WHITE, 3.0)
+	for i in range(6):
+		_box_mesh(root, "Display_Pack", Vector3(-1.1 + i * 0.42, 1.45, 1.0), Vector3(0.25, 0.42, 0.25), _materials["sign"] if i % 2 == 0 else _materials["aged_metal"])
+
+func _build_bench(pos: Vector3, yaw: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = deg_to_rad(yaw)
+	add_child(root)
+	_box_mesh(root, "Bench_Seat", Vector3(0, 0.55, 0), Vector3(1.8, 0.13, 0.55), _materials["wood"])
+	_box_mesh(root, "Bench_Back", Vector3(0, 1.05, -0.23), Vector3(1.8, 0.85, 0.11), _materials["wood"])
+	for x in [-0.72, 0.72]:
+		_box_mesh(root, "Bench_Leg", Vector3(x, 0.29, 0), Vector3(0.09, 0.58, 0.48), _materials["dark_metal"])
+		_box_mesh(root, "Bench_Support", Vector3(x, 0.8, -0.18), Vector3(0.08, 1.0, 0.08), _materials["dark_metal"])
+
+func _build_bin(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	_cylinder(root, "Waste_Bin", Vector3(0, 0.65, 0), 0.38, 1.3, _materials["aged_metal"])
+	_cylinder(root, "Waste_Bin_Lid", Vector3(0, 1.33, 0), 0.42, 0.12, _materials["dark_metal"])
+
+func _build_bus_shelter(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "Bus_Shelter"
+	root.position = pos
+	add_child(root)
+	_box_mesh(root, "Shelter_Roof", Vector3(0, 2.95, 0), Vector3(4.4, 0.18, 1.8), _materials["dark_metal"])
+	for x in [-2.0, 2.0]:
+		_box_mesh(root, "Shelter_Upright", Vector3(x, 1.45, -0.65), Vector3(0.09, 2.9, 0.09), _materials["dark_metal"])
+	for x in [-1.0, 1.0]:
+		_box_mesh(root, "Shelter_Glass", Vector3(x, 1.55, -0.65), Vector3(1.8, 2.45, 0.045), _materials["glass"])
+	_box_mesh(root, "Shelter_Bench", Vector3(0, 0.62, -0.3), Vector3(2.4, 0.13, 0.48), _materials["wood"])
+	_label(root, "BUS STOP", Vector3(0, 2.4, 0.15), 22, Color.WHITE, 3.5)
+
+func _build_drain(pos: Vector3) -> void:
+	_box_mesh(self, "Storm_Drain_Frame", pos, Vector3(0.42, 0.04, 1.5), _materials["dark_metal"])
+	for i in range(8):
+		_box_mesh(self, "Storm_Drain_Slot", pos + Vector3(0, 0.025, -0.62 + i * 0.17), Vector3(0.36, 0.025, 0.045), _materials["rubber"])
+
+func _build_manhole(pos: Vector3) -> void:
+	_cylinder(self, "Manhole_Frame", pos, 0.58, 0.045, _materials["dark_metal"])
+	_cylinder(self, "Manhole_Cover", pos + Vector3.UP * 0.035, 0.49, 0.035, _materials["kerb"])
+	for i in range(8):
+		var angle := i * PI / 4.0
+		var grip := _box_mesh(self, "Manhole_Grip", pos + Vector3(cos(angle) * 0.25, 0.07, sin(angle) * 0.25), Vector3(0.1, 0.025, 0.03), _materials["dark_metal"])
+		grip.rotation.y = -angle
+
+func _build_combat_cover() -> void:
+	for i in range(4):
+		var z := -9.0 - i * 9.2
+		_build_sandbags(Vector3(-3.4 if i % 2 == 0 else 3.4, 0, z), -12.0 if i % 2 == 0 else 12.0)
+	_build_concrete_barrier(Vector3(-5.9, 0, -32), 0)
+	_build_concrete_barrier(Vector3(5.8, 0, -41), 180)
+	_build_crates(Vector3(4.8, 0, -52))
+	_build_crates(Vector3(-4.8, 0, -52))
+
+func _build_sandbags(pos: Vector3, yaw: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = deg_to_rad(yaw)
+	add_child(root)
+	for row in range(2):
+		for i in range(5):
+			_sphere(root, "Sandbag", Vector3(-1.35 + i * 0.68, 0.3 + row * 0.4, row * 0.12), Vector3(0.76, 0.42, 0.44), _materials["sandbag"])
+
+func _build_concrete_barrier(pos: Vector3, yaw: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = deg_to_rad(yaw)
+	add_child(root)
+	_static_box(root, "Barrier_Foot", Vector3(0, 0.3, 0), Vector3(4.0, 0.6, 0.85), _materials["kerb"])
+	_static_box(root, "Barrier_Upper", Vector3(0, 0.85, 0), Vector3(3.1, 0.75, 0.56), _materials["concrete"])
+	for i in range(-2, 3):
+		_box_mesh(root, "Reflective_Strip", Vector3(i * 0.56, 1.0, 0.3), Vector3(0.18, 0.34, 0.035), _materials["lane"])
+
+func _build_crates(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	for y in range(2):
+		for x in range(2):
+			var px := (x - 0.5) * 1.15
+			_static_box(root, "Timber_Crate", Vector3(px, 0.55 + y * 1.12, 0), Vector3.ONE * 1.05, _materials["wood"])
+			for slat in range(-1, 2):
+				_box_mesh(root, "Crate_Face_Board", Vector3(px + slat * 0.28, 0.55 + y * 1.12, -0.54), Vector3(0.19, 0.98, 0.04), _materials["kerb"])
+
+func _spawn_player() -> void:
+	player = UrbanPlayer.new()
+	player.name = "Player_Operator"
+	player.position = Vector3(0.3, 0.0, 15.3)
+	add_child(player)
+
+func _spawn_car() -> void:
+	car = UrbanCoupe.new()
+	car.name = "Naija_Street_Coupe"
+	car.position = Vector3(2.9, 0.58, 13.2)
+	car.rotation.y = PI
+	add_child(car)
+	var shape := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = Vector3(1.95, 0.72, 4.15)
+	shape.shape = box_shape
+	shape.position.y = 0.47
+	car.add_child(shape)
+	var paint := _mat(Color(0.025, 0.28, 0.31), 0.72, 0.28)
+	var trim: Material = _materials["dark_metal"]
+	var glass: Material = _materials["glass"]
+	var rubber: Material = _materials["rubber"]
+	var wheel_material: Material = _materials["wheel"]
+	_box_mesh(car, "Body_Panels", Vector3(0, 0.38, 0), Vector3(1.9, 0.52, 4.0), paint)
+	_box_mesh(car, "Bonnet", Vector3(0, 0.68, -1.18), Vector3(1.76, 0.19, 1.22), paint)
+	_box_mesh(car, "Boot", Vector3(0, 0.68, 1.46), Vector3(1.76, 0.19, 0.8), paint)
+	_box_mesh(car, "Cabin_Glass", Vector3(0, 1.02, 0.02), Vector3(1.56, 0.55, 1.78), glass)
+	_box_mesh(car, "Roof", Vector3(0, 1.34, 0.02), Vector3(1.62, 0.14, 1.72), paint)
+	_box_mesh(car, "Front_Bumper", Vector3(0, 0.2, -2.08), Vector3(1.98, 0.22, 0.16), trim)
+	_box_mesh(car, "Rear_Bumper", Vector3(0, 0.2, 2.08), Vector3(1.98, 0.22, 0.16), trim)
+	_box_mesh(car, "Front_Grille", Vector3(0, 0.47, -2.06), Vector3(0.75, 0.25, 0.05), trim)
+	for x in [-0.66, 0.66]:
+		_box_mesh(car, "LED_Headlight", Vector3(x, 0.64, -2.075), Vector3(0.42, 0.16, 0.045), _materials["warm"])
+		_box_mesh(car, "Tail_Light", Vector3(x, 0.65, 2.075), Vector3(0.39, 0.18, 0.045), _mat(Color(0.7, 0.06, 0.07)))
+		_box_mesh(car, "Side_Mirror", Vector3(x * 1.35, 1.08, -0.52), Vector3(0.2, 0.16, 0.23), trim)
+		_box_mesh(car, "Door_Handle", Vector3(x * 1.02, 0.78, 0.18), Vector3(0.035, 0.055, 0.28), wheel_material)
+		_box_mesh(car, "Side_Skirt", Vector3(x * 1.0, 0.28, 0), Vector3(0.08, 0.15, 2.1), trim)
+	_box_mesh(car, "Dashboard", Vector3(0, 0.84, -0.68), Vector3(1.35, 0.22, 0.35), trim)
+	_box_mesh(car, "Driver_Seat", Vector3(-0.38, 0.88, 0.4), Vector3(0.56, 0.62, 0.54), rubber)
+	_box_mesh(car, "Passenger_Seat", Vector3(0.38, 0.88, 0.4), Vector3(0.56, 0.62, 0.54), rubber)
+	for wheel_x in [-0.95, 0.95]:
+		for wheel_z in [-1.28, 1.28]:
+			var wheel := VehicleWheel3D.new()
+			wheel.name = "Wheel_FL" if wheel_x < 0 and wheel_z < 0 else "Wheel_FR" if wheel_x > 0 and wheel_z < 0 else "Wheel_RL" if wheel_x < 0 else "Wheel_RR"
+			wheel.position = Vector3(wheel_x, -0.2, wheel_z)
+			wheel.wheel_radius = 0.38
+			wheel.wheel_rest_length = 0.23
+			wheel.use_as_steering = wheel_z < 0
+			wheel.use_as_traction = wheel_z > 0
+			wheel.wheel_friction_slip = 1.45
+			wheel.suspension_stiffness = 34.0
+			wheel.suspension_max_force = 6000.0
+			wheel.wheel_roll_influence = 0.12
+			car.add_child(wheel)
+			var visual := Node3D.new()
+			visual.name = "Wheel_Visual"
+			wheel.add_child(visual)
+			var tire := CylinderMesh.new()
+			tire.top_radius = 0.38
+			tire.bottom_radius = 0.38
+			tire.height = 0.24
+			var tire_mesh := MeshInstance3D.new()
+			tire_mesh.mesh = tire
+			tire_mesh.rotation.z = PI * 0.5
+			tire_mesh.material_override = rubber
+			visual.add_child(tire_mesh)
+			var rim := CylinderMesh.new()
+			rim.top_radius = 0.22
+			rim.bottom_radius = 0.22
+			rim.height = 0.255
+			var rim_mesh := MeshInstance3D.new()
+			rim_mesh.mesh = rim
+			rim_mesh.rotation.z = PI * 0.5
+			rim_mesh.material_override = wheel_material
+			visual.add_child(rim_mesh)
+	car.set_paint(paint)
+	player.vehicle = car
+
+func _spawn_enemies() -> void:
+	_spawn_enemy("Raider_Alpha", Vector3(-4.3, 0, -8), false)
+	_spawn_enemy("Raider_Bravo", Vector3(4.8, 0, -22), false)
+	_spawn_enemy("Raider_Charlie", Vector3(-3.8, 0, -34), false)
+	_spawn_enemy("WARLORD_District_Boss", Vector3(0, 0, -48), true)
+
+func _spawn_enemy(enemy_name: String, pos: Vector3, boss: bool) -> void:
+	var enemy := RaiderAI.new()
+	enemy.name = enemy_name
+	enemy.position = pos
+	enemy.is_boss = boss
+	enemy.maximum_health = 500 if boss else 95
+	enemy.move_speed = 2.1 if boss else 3.1
+	enemy.attack_range = 23.0 if boss else 18.0
+	enemy.attack_damage = 14 if boss else 7
+	enemy.attack_cooldown = 1.2 if boss else 1.7
+	add_child(enemy)
+	enemy.target = player
+	enemies.append(enemy)
+
+func _spawn_hud() -> void:
+	hud = UrbanHUD.new()
+	hud.name = "HUD"
+	hud.player = player
+	hud.vehicle = car
+	hud.enemies = enemies
+	add_child(hud)
+	player.health_changed.connect(_on_player_health_changed)
+	car.condition_changed.connect(_on_car_condition_changed)
+	car.vehicle_disabled.connect(func(): hud.show_toast("VEHICLE DISABLED — ENGINE DAMAGED", 2.0))
+	player.player_died.connect(func(): hud.show_toast("OPERATOR DOWN — RESPAWNING", 2.0))
+	player.weapon_fired.connect(func(): pass)
+
+func _on_player_health_changed(current: int, _maximum: int) -> void:
+	if current <= 30 and current > 0:
+		hud.show_toast("LOW HEALTH", 0.8)
+
+func _on_car_condition_changed(current: float, _maximum: float) -> void:
+	if current <= 25.0 and current > 0.0:
+		hud.show_toast("VEHICLE DAMAGE CRITICAL", 0.7)
