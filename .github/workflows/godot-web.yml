@@ -26,7 +26,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --retry-delay 2             'https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=linux.x86_64.zip'             -o /tmp/godot-4.8.zip
+          curl -fL --retry 3 --retry-delay 2 \
+            'https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=linux.x86_64.zip' \
+            -o /tmp/godot-4.8.zip
           mkdir -p /tmp/godot
           unzip -q /tmp/godot-4.8.zip -d /tmp/godot
           GODOT="$(find /tmp/godot -maxdepth 1 -type f -name 'Godot_v4.8-stable_linux.x86_64' -print -quit)"
@@ -39,7 +41,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --retry-delay 2             'https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=export_templates.tpz'             -o /tmp/godot-export-templates.tpz
+          curl -fL --retry 3 --retry-delay 2 \
+            'https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=export_templates.tpz' \
+            -o /tmp/godot-export-templates.tpz
           mkdir -p /tmp/godot-templates
           unzip -q /tmp/godot-export-templates.tpz -d /tmp/godot-templates
           DEST="$HOME/.local/share/godot/export_templates/4.8.stable"
@@ -54,7 +58,9 @@ jobs:
           mkdir -p godot-project/assets/materials
           for name in Road001 Concrete036 Facade021A Bricks061; do
             mkdir -p "/tmp/ambientcg-$name" "godot-project/assets/materials/$name"
-            curl -fL --retry 3 --retry-delay 2               "https://ambientcg.com/get?file=${name}_1K-JPG.zip"               -o "/tmp/ambientcg-$name.zip"
+            curl -fL --retry 3 --retry-delay 2 \
+              "https://ambientcg.com/get?file=${name}_1K-JPG.zip" \
+              -o "/tmp/ambientcg-$name.zip"
             unzip -q "/tmp/ambientcg-$name.zip" -d "/tmp/ambientcg-$name"
             find "/tmp/ambientcg-$name" -type f \
               \( -name '*_Color.jpg' -o -name '*_NormalGL.jpg' -o -name '*_Roughness.jpg' -o -name '*_AmbientOcclusion.jpg' \) \
@@ -73,12 +79,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p godot-project/export
-          "$GODOT" --headless --path godot-project \
-            --export-release "Web" godot-project/export/index.html
-          test -s godot-project/export/index.html
-          test -s godot-project/export/index.pck
-          test -s godot-project/export/index.wasm
+          cd godot-project
+          mkdir -p export
+          "$GODOT" --headless --path . --export-release "Web" export/index.html
+          test -s export/index.html
+          test -s export/index.pck
+          test -s export/index.wasm
 
       - name: Publish web build to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
