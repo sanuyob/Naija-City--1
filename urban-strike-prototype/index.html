@@ -32,8 +32,8 @@
 <div id="cross"></div><div id="toast"></div>
 <div id="help">WASD MOVE / DRIVE · F ENTER / EXIT · SPACE BRAKE · CLICK FIRE</div>
 <div id="touch"><div id="stick" class="pad"><div id="nub"></div></div><div id="fire" class="pad">FIRE</div><div id="reload" class="pad">RELOAD</div><div id="jump" class="pad">JUMP</div><div id="drive" class="pad">ENTER</div><div id="brake" class="pad">BRAKE</div></div>
-<script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
 const mount=document.getElementById('game'), stats=document.getElementById('stats'), bossUI=document.getElementById('boss'), bossFill=document.getElementById('bossfill'), toast=document.getElementById('toast'), veh=document.getElementById('veh');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9eb2ba);scene.fog=new THREE.Fog(0x9eb2ba,65,145);
 const camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,220);
