@@ -6,7 +6,7 @@ A small third-person open-world shooter prototype. This first milestone is singl
 
 Open the public browser build: **[Play URBAN STRIKE](https://htmlpreview.github.io/?https://github.com/sanuyob/Naija-City--1/blob/main/urban-strike-prototype/play3.html)**
 
-This browser build is served through HTMLPreview from the public GitHub source. GitHub Pages itself could not be enabled by the connected GitHub integration because it lacks the repository Pages administration permission.
+The browser build is served as a raw HTML page through raw.githack.com. GitHub Pages could not be enabled by the connected GitHub integration because it lacks the repository Pages administration permission.
 
 The browser build includes a small urban district, a player character, three raider bots, a Warlord boss, a rifle, a drivable coupe, vehicle steering/throttle/braking, and collision damage.
 
@@ -23,7 +23,7 @@ The browser build includes a small urban district, a player character, three rai
 | Steer | A / D | Joystick left/right |
 | Brake | Space | BRAKE |
 
-The demo uses a browser-based Three.js renderer so it can be played from GitHub Pages. It is a lightweight visual/gameplay preview, not a Unity WebGL build.
+The demo uses a browser-based Three.js renderer. It runs as a public browser preview from the GitHub source. It is a lightweight visual/gameplay preview, not a Unity WebGL build.
 
 ## Unity source
 
