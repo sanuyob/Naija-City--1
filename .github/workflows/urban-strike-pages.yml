@@ -1,4 +1,4 @@
-name: Deploy Urban Strike browser demo
+name: Validate Urban Strike browser build
 
 on:
   push:
@@ -10,30 +10,23 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: urban-strike-pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  verify:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - name: Upload site
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: urban-strike-prototype
-      - name: Deploy Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+
+      - name: Validate playable browser build
+        run: |
+          test -s urban-strike-prototype/play3.html
+          grep -q 'new THREE.WebGLRenderer' urban-strike-prototype/play3.html
+          grep -q 'id="touch"' urban-strike-prototype/play3.html
+          grep -q 'toggleVehicle' urban-strike-prototype/play3.html
+          grep -q 'damageCar' urban-strike-prototype/play3.html
+          echo "Urban Strike browser build files and gameplay hooks are present."
+
+# Hosting:
+# raw.githack serves the public play3.html file directly from the main branch.
+# This does not require creating a GitHub Pages site or a Pages deployment token.
