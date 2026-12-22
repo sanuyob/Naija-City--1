@@ -1,0 +1,90 @@
+name: Build and publish Urban Strike — Godot 4.8
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'godot-project/**'
+      - '.github/workflows/godot-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: urban-strike-godot-web
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out game source
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.8 stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2             'https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=linux.x86_64.zip'             -o /tmp/godot-4.8.zip
+          mkdir -p /tmp/godot
+          unzip -q /tmp/godot-4.8.zip -d /tmp/godot
+          GODOT="$(find /tmp/godot -maxdepth 1 -type f -name 'Godot_v4.8-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT"
+          chmod +x "$GODOT"
+          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+          "$GODOT" --version
+
+      - name: Install Godot Web export template
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2             'https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=export_templates.tpz'             -o /tmp/godot-export-templates.tpz
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/godot-export-templates.tpz -d /tmp/godot-templates
+          DEST="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$DEST"
+          cp /tmp/godot-templates/templates/web_nothreads_release.zip "$DEST/"
+          cp /tmp/godot-templates/templates/version.txt "$DEST/"
+
+      - name: Fetch CC0 PBR surface maps
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p godot-project/assets/materials
+          for name in Road001 Concrete036 Facade021A Bricks061; do
+            mkdir -p "/tmp/ambientcg-$name" "godot-project/assets/materials/$name"
+            curl -fL --retry 3 --retry-delay 2               "https://ambientcg.com/get?file=${name}_1K-JPG.zip"               -o "/tmp/ambientcg-$name.zip"
+            unzip -q "/tmp/ambientcg-$name.zip" -d "/tmp/ambientcg-$name"
+            find "/tmp/ambientcg-$name" -type f \
+              \( -name '*_Color.jpg' -o -name '*_NormalGL.jpg' -o -name '*_Roughness.jpg' -o -name '*_AmbientOcclusion.jpg' \) \
+              -exec cp {} "godot-project/assets/materials/$name/" \;
+          done
+          test -s godot-project/assets/materials/Road001/Road001_1K-JPG_Color.jpg
+          test -s godot-project/assets/materials/Facade021A/Facade021A_1K-JPG_Color.jpg
+
+      - name: Import resources and validate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --editor --path godot-project --quit
+
+      - name: Export Godot Web build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p godot-project/export
+          "$GODOT" --headless --path godot-project \
+            --export-release "Web" godot-project/export/index.html
+          test -s godot-project/export/index.html
+          test -s godot-project/export/index.pck
+          test -s godot-project/export/index.wasm
+
+      - name: Publish web build to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: godot-project/export
+          force_orphan: true
+          commit_message: "Publish Godot 4.8 Web build from ${{ github.sha }}"
