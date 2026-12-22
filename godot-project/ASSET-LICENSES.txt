@@ -1,0 +1,12 @@
+Urban Strike — District 01 asset credits
+
+PBR surface texture maps used in the Godot project:
+- Road001
+- Concrete036
+- Facade021A
+- Bricks061
+
+Source: ambientCG — https://ambientcg.com/
+License: Creative Commons CC0 1.0 Universal — https://docs.ambientcg.com/license/
+
+All scene geometry, GDScript gameplay code, the procedural city district, player model and vehicle assembly in this project are original project implementation. The ambientCG textures are CC0.
