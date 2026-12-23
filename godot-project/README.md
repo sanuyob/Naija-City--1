@@ -59,3 +59,19 @@ Desktop:
 
 ## Credits
 See ASSET-LICENSES.txt for the ambientCG CC0 texture credits.
+
+## 3D asset workflow
+
+The Alimosho compound is built from a reproducible Blender Python scene script at `../build-inputs/build_alimosho_asset.py`. It exports the game-ready `assets/blender/alimosho_courtyard_house_01.glb` and an editable `.blend` source file.
+
+Tooling references used for the modelling pipeline:
+
+- [Mesh Editor](https://github.com/peer2p/mesheditor) — parametric mesh blockout, architectural wall openings, mesh cleanup and PBR scene prototyping.
+- [Blender MCP](https://github.com/ahujasid/mcp-for-blender) — live Blender scene automation and Python execution.
+- [Blender Skills](https://github.com/EL4CTEO/blender-skills) — reusable modelling and production guidance.
+
+Relevant Blender skill areas include core modelling, environment kits, PBR materials, character rigging, animation, game optimisation, retopology/UVs and game export. The final Alimosho GLB is assembled and exported in Blender with grouped material meshes, game-scale proportions, and mobile-oriented geometry budgets.
+
+## Combat iteration
+
+The current combat pass adds queued touch-fire taps, camera recoil, muzzle/impact feedback, a three-step punch/punch/kick player combo, wider line-of-sight-limited aim acquisition, raider flanking and dodge decisions, burst volleys, telegraphed melee attacks, and an enrage phase for the Warlord. These are prototype combat systems and have not been benchmarked against GTA VI or Watch Dogs.
