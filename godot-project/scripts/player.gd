@@ -4,13 +4,18 @@ class_name UrbanPlayer
 signal health_changed(current: int, maximum: int)
 signal ammo_changed(current: int, reserve: int)
 signal weapon_fired
+signal hit_confirmed
 signal player_died
+signal melee_landed
 
 @export var walk_speed: float = 5.4
 @export var sprint_speed: float = 8.1
 @export var jump_velocity: float = 6.8
 @export var mouse_sensitivity: float = 0.0025
 @export var max_health: int = 100
+@export var shot_damage: int = 34
+@export var headshot_damage: int = 58
+@export var melee_damage: int = 42
 
 var health: int = 100
 var ammo: int = 24
@@ -18,20 +23,30 @@ var reserve_ammo: int = 120
 var is_driving: bool = false
 var fire_down: bool = false
 var touch_move: Vector2 = Vector2.ZERO
-var vehicle: UrbanCoupe
 var touch_brake: bool = false
 var touch_jump: bool = false
+var touch_melee: bool = false
+var vehicle: UrbanCoupe
 var camera_pivot: Node3D
 var camera_arm: SpringArm3D
 var camera: Camera3D
 var look_yaw: float = 0.0
-var look_pitch: float = -0.12
+var look_pitch: float = 0.0
 var _shot_timer: float = 0.0
 var _reload_timer: float = 0.0
+var _melee_timer: float = 0.0
 var _respawn_timer: float = -1.0
+var _flash_timer: float = 0.0
+var _recoil_pitch: float = 0.0
+var _react_timer: float = 0.0
+var _combo_step: int = 0
 var _spawn_position: Vector3 = Vector3(0.3, 0.0, 15.3)
 var _collision_shape: CollisionShape3D
 var _visual: Node3D
+var _anim_player: AnimationPlayer
+var _muzzle_light: OmniLight3D
+var _muzzle_mesh: MeshInstance3D
+var _last_animation: String = ""
 
 func _ready() -> void:
 	add_to_group("player")
@@ -45,9 +60,68 @@ func _ready() -> void:
 	_collision_shape.position.y = 0.96
 	add_child(_collision_shape)
 	_build_character_model()
+	_build_weapon_effects()
 	_build_camera()
 	health_changed.emit(health, max_health)
 	ammo_changed.emit(ammo, reserve_ammo)
+
+func _build_character_model() -> void:
+	var packed := load("res://assets/models/Naija_Operator.glb") as PackedScene
+	if packed == null:
+		push_error("Naija_Operator.glb could not be loaded; no player visual is available.")
+		return
+	_visual = packed.instantiate() as Node3D
+	_visual.name = "Naija_Operator_Animated_Model"
+	_visual.position = Vector3.ZERO
+	_visual.scale = Vector3.ONE
+	add_child(_visual)
+	_anim_player = _find_animation_player(_visual)
+	_play_animation("Combat Idle", 0.0)
+
+func _find_animation_player(root: Node) -> AnimationPlayer:
+	if root is AnimationPlayer:
+		return root as AnimationPlayer
+	for child in root.get_children():
+		var found := _find_animation_player(child)
+		if found != null:
+			return found
+	return null
+
+func _play_animation(animation_name: String, blend: float = 0.16) -> void:
+	if _anim_player == null or not _anim_player.has_animation(animation_name):
+		return
+	if _last_animation == animation_name and _anim_player.is_playing():
+		return
+	_last_animation = animation_name
+	_anim_player.play(animation_name, blend)
+
+func _build_weapon_effects() -> void:
+	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.name = "Carbine_Muzzle_Flash_Light"
+	_muzzle_light.position = Vector3(0.17, 1.3, -1.04)
+	_muzzle_light.light_color = Color(1.0, 0.55, 0.16)
+	_muzzle_light.light_energy = 2.7
+	_muzzle_light.omni_range = 4.0
+	_muzzle_light.visible = false
+	add_child(_muzzle_light)
+	_muzzle_mesh = MeshInstance3D.new()
+	_muzzle_mesh.name = "Carbine_Muzzle_Flash"
+	var flash_mesh := SphereMesh.new()
+	flash_mesh.radius = 0.085
+	flash_mesh.height = 0.20
+	flash_mesh.radial_segments = 10
+	flash_mesh.rings = 6
+	_muzzle_mesh.mesh = flash_mesh
+	_muzzle_mesh.position = _muzzle_light.position
+	var flash_material := StandardMaterial3D.new()
+	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_material.albedo_color = Color(1.0, 0.48, 0.09, 0.96)
+	flash_material.emission_enabled = true
+	flash_material.emission = Color(1.0, 0.35, 0.055)
+	flash_material.emission_energy_multiplier = 4.0
+	_muzzle_mesh.material_override = flash_material
+	_muzzle_mesh.visible = false
+	add_child(_muzzle_mesh)
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
@@ -68,82 +142,6 @@ func _build_camera() -> void:
 	camera.position = Vector3.ZERO
 	camera_arm.add_child(camera)
 	_update_camera_rotation()
-
-func _mat(color: Color, metallic: float = 0.0, roughness: float = 0.72) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.metallic = metallic
-	material.roughness = roughness
-	return material
-
-func _mesh(parent: Node3D, mesh_resource: Mesh, mesh_name: String, pos: Vector3, material: Material, scale_value: Vector3 = Vector3.ONE, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = mesh_name
-	instance.mesh = mesh_resource
-	instance.position = pos
-	instance.rotation = rot
-	instance.scale = scale_value
-	instance.material_override = material
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	parent.add_child(instance)
-	return instance
-
-func _box_mesh(mesh_size: Vector3) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = mesh_size
-	return mesh
-
-func _capsule_mesh(radius: float, height: float) -> CapsuleMesh:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	return mesh
-
-func _sphere_mesh(radius: float) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 14
-	mesh.rings = 8
-	return mesh
-
-func _build_character_model() -> void:
-	_visual = Node3D.new()
-	_visual.name = "Operator_Model"
-	add_child(_visual)
-	var uniform := _mat(Color(0.075, 0.19, 0.19))
-	var armour := _mat(Color(0.035, 0.06, 0.065), 0.25)
-	var webbing := _mat(Color(0.19, 0.22, 0.18))
-	var skin := _mat(Color(0.39, 0.25, 0.17))
-	var boots := _mat(Color(0.035, 0.04, 0.042))
-	var visor := _mat(Color(0.08, 0.22, 0.25), 0.5, 0.2)
-	var metal := _mat(Color(0.055, 0.07, 0.075), 0.7)
-	_mesh(_visual, _capsule_mesh(0.19, 0.72), "Left_Trouser", Vector3(-0.19, 0.48, 0), uniform)
-	_mesh(_visual, _capsule_mesh(0.19, 0.72), "Right_Trouser", Vector3(0.19, 0.48, 0), uniform)
-	_mesh(_visual, _box_mesh(Vector3(0.34, 0.19, 0.44)), "Left_Boot", Vector3(-0.19, 0.12, -0.09), boots)
-	_mesh(_visual, _box_mesh(Vector3(0.34, 0.19, 0.44)), "Right_Boot", Vector3(0.19, 0.12, -0.09), boots)
-	_mesh(_visual, _capsule_mesh(0.35, 0.86), "Combat_Torso", Vector3(0, 1.2, 0), uniform)
-	_mesh(_visual, _box_mesh(Vector3(0.67, 0.69, 0.22)), "Ballistic_Carrier", Vector3(0, 1.23, -0.20), armour)
-	for i in range(4):
-		_mesh(_visual, _box_mesh(Vector3(0.13, 0.24, 0.10)), "Magazine_Pouch_%d" % i, Vector3(-0.24 + i * 0.16, 1.13, -0.345), webbing)
-	_mesh(_visual, _box_mesh(Vector3(0.22, 0.12, 0.035)), "Chest_Patch", Vector3(0, 1.49, -0.33), _mat(Color(0.78, 0.28, 0.08)))
-	_mesh(_visual, _box_mesh(Vector3(0.52, 0.62, 0.22)), "Radio_Pack", Vector3(0, 1.24, 0.29), armour)
-	for side in [-1, 1]:
-		_mesh(_visual, _capsule_mesh(0.13, 0.66), "Arm_%d" % side, Vector3(side * 0.47, 1.19, -0.08), uniform, Vector3.ONE, Vector3(0, 0, deg_to_rad(side * -9)))
-		_mesh(_visual, _sphere_mesh(0.19), "Shoulder_Pad_%d" % side, Vector3(side * 0.48, 1.48, -0.02), armour, Vector3(1.15, 0.75, 1.0))
-		_mesh(_visual, _box_mesh(Vector3(0.12, 0.22, 0.10)), "Knee_Guard_%d" % side, Vector3(side * 0.19, 0.53, -0.18), webbing)
-	_mesh(_visual, _sphere_mesh(0.19), "Head", Vector3(0, 1.83, 0), skin, Vector3(0.9, 1.08, 0.9))
-	_mesh(_visual, _sphere_mesh(0.23), "Combat_Helmet", Vector3(0, 1.98, 0.01), armour, Vector3(1.12, 0.72, 1.0))
-	_mesh(_visual, _box_mesh(Vector3(0.42, 0.085, 0.055)), "Eye_Protection", Vector3(0, 1.86, -0.17), visor)
-	_mesh(_visual, _box_mesh(Vector3(0.16, 0.13, 0.72)), "Rifle_Receiver", Vector3(0.36, 1.18, -0.49), metal)
-	_mesh(_visual, _box_mesh(Vector3(0.13, 0.12, 0.56)), "Rifle_Handguard", Vector3(0.36, 1.18, -1.03), armour)
-	var barrel := CylinderMesh.new()
-	barrel.top_radius = 0.035
-	barrel.bottom_radius = 0.035
-	barrel.height = 0.42
-	_mesh(_visual, barrel, "Rifle_Barrel", Vector3(0.36, 1.18, -1.49), metal, Vector3.ONE, Vector3(deg_to_rad(90), 0, 0))
-	_mesh(_visual, _box_mesh(Vector3(0.11, 0.28, 0.16)), "Rifle_Magazine", Vector3(0.36, 0.99, -0.68), metal)
 
 func _update_camera_rotation() -> void:
 	if camera_pivot != null:
@@ -169,6 +167,15 @@ func _input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(0.0, _shot_timer - delta)
 	_reload_timer = maxf(0.0, _reload_timer - delta)
+	_melee_timer = maxf(0.0, _melee_timer - delta)
+	_recoil_pitch = move_toward(_recoil_pitch, 0.0, delta * 0.12)
+	_react_timer = maxf(0.0, _react_timer - delta)
+	_update_camera_rotation()
+	if _flash_timer > 0.0:
+		_flash_timer -= delta
+		if _flash_timer <= 0.0:
+			_muzzle_light.visible = false
+			_muzzle_mesh.visible = false
 	if _respawn_timer >= 0.0:
 		_respawn_timer -= delta
 		if _respawn_timer <= 0.0:
@@ -180,6 +187,9 @@ func _physics_process(delta: float) -> void:
 		reload_weapon()
 	if fire_down or Input.is_action_pressed("fire"):
 		_fire_weapon()
+	if Input.is_action_just_pressed("melee") or touch_melee:
+		_try_melee_attack()
+		touch_melee = false
 	if is_driving and is_instance_valid(vehicle):
 		global_position = vehicle.global_position
 		var throttle := Input.get_axis("move_back", "move_forward") - touch_move.y
@@ -195,26 +205,162 @@ func _physics_process(delta: float) -> void:
 	var direction := right * input_vector.x + forward * -input_vector.y
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
-	var target_speed := sprint_speed if Input.is_key_pressed(KEY_SHIFT) else walk_speed
+	var sprinting := Input.is_key_pressed(KEY_SHIFT) and direction.length_squared() > 0.03
+	var target_speed := sprint_speed if sprinting else walk_speed
 	velocity.x = move_toward(velocity.x, direction.x * target_speed, 24.0 * delta)
 	velocity.z = move_toward(velocity.z, direction.z * target_speed, 24.0 * delta)
 	if is_on_floor():
 		if Input.is_action_just_pressed("jump") or touch_jump:
 			velocity.y = jump_velocity
+			_play_animation("Jump", 0.06)
 		touch_jump = false
 	else:
 		velocity.y -= 18.0 * delta
 	if direction.length_squared() > 0.03:
 		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 12.0 * delta)
+		if is_on_floor() and _react_timer <= 0.0:
+			_play_animation("Sprint" if sprinting else "Run")
+	elif is_on_floor() and not fire_down and _react_timer <= 0.0 and _melee_timer <= 0.0:
+		_play_animation("Combat Idle")
 	move_and_slide()
+
+func _muzzle_position() -> Vector3:
+	return global_position + Vector3.UP * 1.30 - global_transform.basis.z * 0.66 + global_transform.basis.x * 0.18
+
+func _show_muzzle_flash() -> void:
+	if _muzzle_light == null:
+		return
+	var point := Vector3(0.18, 1.30, -1.00)
+	_muzzle_light.position = point
+	_muzzle_mesh.position = point
+	_muzzle_light.visible = true
+	_muzzle_mesh.visible = true
+	_flash_timer = 0.055
+
+func _spawn_tracer(start: Vector3, finish: Vector3, enemy_style: bool = false) -> void:
+	var mesh := ImmediateMesh.new()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.no_depth_test = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.72, 0.28, 0.8) if not enemy_style else Color(1.0, 0.35, 0.16, 0.66)
+	material.emission_enabled = true
+	material.emission = material.albedo_color
+	material.emission_energy_multiplier = 2.2
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES, material)
+	mesh.surface_add_vertex(to_local(start))
+	mesh.surface_add_vertex(to_local(finish))
+	mesh.surface_end()
+	var tracer := MeshInstance3D.new()
+	tracer.name = "Hitscan_Tracer"
+	tracer.mesh = mesh
+	add_child(tracer)
+	get_tree().create_timer(0.075).timeout.connect(func(): if is_instance_valid(tracer): tracer.queue_free())
+
+func _enemy_for_collider(collider: Object) -> RaiderAI:
+	if not collider is Node:
+		return null
+	var current := collider as Node
+	while current != null:
+		if current is RaiderAI:
+			return current as RaiderAI
+		current = current.get_parent()
+	return null
+
+func _try_acquire_target(origin: Vector3, direction: Vector3, max_distance: float) -> Dictionary:
+	var best: RaiderAI
+	var best_distance := max_distance
+	var best_dot := 0.985
+	for candidate in get_tree().get_nodes_in_group("enemies"):
+		var enemy := candidate as RaiderAI
+		if enemy == null or not is_instance_valid(enemy) or enemy.health <= 0:
+			continue
+		var aim_point: Vector3 = enemy.global_position + Vector3.UP * (1.22 if not enemy.is_boss else 1.55)
+		var offset := aim_point - origin
+		var distance := offset.length()
+		var alignment := direction.dot(offset.normalized())
+		if alignment < best_dot or (absf(alignment - best_dot) < 0.0001 and distance >= best_distance):
+			continue
+		var los := PhysicsRayQueryParameters3D.create(origin, aim_point)
+		los.exclude = [get_rid()]
+		los.collision_mask = 0xFFFFFFFF
+		var los_hit := get_world_3d().direct_space_state.intersect_ray(los)
+		if los_hit.is_empty() or _enemy_for_collider(los_hit.get("collider")) == enemy:
+			best = enemy
+			best_distance = distance
+			best_dot = alignment
+	if best != null:
+		return {"target": best, "position": best.global_position + Vector3.UP * 1.2, "distance": best_distance}
+	return {}
+
+func _fire_weapon() -> void:
+	if is_driving or _shot_timer > 0.0 or _reload_timer > 0.0:
+		return
+	if ammo <= 0:
+		reload_weapon()
+		return
+	_shot_timer = 0.15
+	_recoil_pitch = minf(0.035, _recoil_pitch + 0.014)
+	ammo -= 1
+	ammo_changed.emit(ammo, reserve_ammo)
+	weapon_fired.emit()
+	_show_muzzle_flash()
+	var origin := camera.global_position
+	var direction := -camera.global_transform.basis.z.normalized()
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 90.0)
+	query.exclude = [get_rid()]
+	query.collision_mask = 0xFFFFFFFF
+	query.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var enemy := _enemy_for_collider(hit.get("collider")) if not hit.is_empty() else null
+	var impact_point: Vector3 = hit.get("position", origin + direction * 48.0)
+	if enemy == null:
+		var acquired := _try_acquire_target(origin, direction, 90.0)
+		if not acquired.is_empty():
+			enemy = acquired.target
+			impact_point = acquired.position
+	if enemy != null and is_instance_valid(enemy):
+		var damage := headshot_damage if impact_point.y > enemy.global_position.y + (1.55 if enemy.is_boss else 1.43) else shot_damage
+		enemy.take_damage(damage, global_position)
+		hit_confirmed.emit()
+		impact_point = impact_point
+	elif not hit.is_empty():
+		impact_point = hit.position
+	else:
+		impact_point = origin + direction * 42.0
+	_spawn_tracer(_muzzle_position(), impact_point)
+
+func _try_melee_attack() -> void:
+	if is_driving or _melee_timer > 0.0:
+		return
+	_combo_step = (_combo_step + 1) % 3
+	var kick := _combo_step == 2
+	_melee_timer = 0.84 if kick else 0.62
+	_play_animation("Front Kick" if kick else "Cross Punch", 0.06)
+	var forward := -global_transform.basis.z.normalized()
+	var best: RaiderAI
+	var best_distance := 2.25
+	for candidate in get_tree().get_nodes_in_group("enemies"):
+		var enemy := candidate as RaiderAI
+		if enemy == null or not is_instance_valid(enemy) or enemy.health <= 0:
+			continue
+		var offset: Vector3 = enemy.global_position - global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance < best_distance and distance > 0.05 and forward.dot(offset.normalized()) > 0.25:
+			best = enemy
+			best_distance = distance
+	if best != null:
+		best.take_damage(melee_damage + (18 if kick else 0), global_position)
+		if best.has_method("apply_knockback"):
+			best.apply_knockback(forward * 4.2 + Vector3.UP * 1.0)
+		melee_landed.emit()
 
 func try_enter_or_exit_vehicle() -> void:
 	if is_driving:
 		exit_vehicle()
 		return
-	if not is_instance_valid(vehicle):
-		return
-	if vehicle.get_condition() <= 0.0:
+	if not is_instance_valid(vehicle) or vehicle.get_condition() <= 0.0:
 		return
 	if global_position.distance_to(vehicle.global_position) <= 6.2:
 		is_driving = true
@@ -241,6 +387,9 @@ func take_damage(amount: int) -> void:
 	if amount <= 0 or _respawn_timer >= 0.0:
 		return
 	health = maxi(0, health - amount)
+	if health > 0:
+		_react_timer = 0.30
+		_play_animation("Hit React", 0.05)
 	health_changed.emit(health, max_health)
 	if health == 0:
 		player_died.emit()
@@ -262,6 +411,7 @@ func _respawn() -> void:
 	_respawn_timer = -1.0
 	health_changed.emit(health, max_health)
 	ammo_changed.emit(ammo, reserve_ammo)
+	_play_animation("Combat Idle", 0.0)
 
 func reload_weapon() -> void:
 	if _reload_timer > 0.0 or ammo >= 24 or reserve_ammo <= 0:
@@ -271,24 +421,3 @@ func reload_weapon() -> void:
 	ammo += amount
 	reserve_ammo -= amount
 	ammo_changed.emit(ammo, reserve_ammo)
-
-func _fire_weapon() -> void:
-	if is_driving or _shot_timer > 0.0 or _reload_timer > 0.0:
-		return
-	if ammo <= 0:
-		reload_weapon()
-		return
-	_shot_timer = 0.16
-	ammo -= 1
-	ammo_changed.emit(ammo, reserve_ammo)
-	weapon_fired.emit()
-	var origin := camera.global_position
-	var direction := -camera.global_transform.basis.z
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 90.0)
-	query.exclude = [get_rid()]
-	query.collide_with_areas = true
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if not hit.is_empty():
-		var collider: Object = hit.get("collider")
-		if collider != null and collider.has_method("take_damage"):
-			collider.take_damage(27)

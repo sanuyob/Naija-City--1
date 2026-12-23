@@ -4,141 +4,205 @@ class_name RaiderAI
 @export var is_boss: bool = false
 @export var maximum_health: int = 95
 @export var move_speed: float = 3.1
-@export var attack_range: float = 20.0
+@export var attack_range: float = 26.0
 @export var attack_damage: int = 7
-@export var attack_cooldown: float = 1.7
+@export var attack_cooldown: float = 1.75
+@export var melee_damage: int = 12
 
 var health: int
-var target: Node3D
-var _attack_timer: float = 0.8
+var target: UrbanPlayer
+var _shot_timer: float = 0.7
+var _melee_timer: float = 0.4
 var _phase: float = 0.0
+var _stagger_timer: float = 0.0
+var _dodge_timer: float = 2.0
+var _dodge_direction: float = 1.0
 var _visual: Node3D
+var _anim_player: AnimationPlayer
+var _last_animation: String = ""
+var _muzzle_light: OmniLight3D
+var _flash_timer: float = 0.0
+var _dead: bool = false
 
 func _ready() -> void:
 	add_to_group("enemies")
 	health = maximum_health
-	_phase = randf() * TAU
+	_phase = randf_range(0.0, TAU)
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.48 if is_boss else 0.38
-	shape.height = 2.75 if is_boss else 2.0
+	shape.radius = 0.40 if not is_boss else 0.47
+	shape.height = 1.96 if not is_boss else 2.18
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	collision.position.y = shape.height * 0.5
 	add_child(collision)
 	_build_character()
-
-func _mat(color: Color, metallic: float = 0.0, roughness: float = 0.76) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.metallic = metallic
-	m.roughness = roughness
-	return m
-
-func _add_mesh(mesh_resource: Mesh, mesh_name: String, pos: Vector3, material: Material, scale_value: Vector3 = Vector3.ONE) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = mesh_name
-	instance.mesh = mesh_resource
-	instance.position = pos
-	instance.scale = scale_value
-	instance.material_override = material
-	add_child(instance)
-	return instance
-
-func _box(size: Vector3) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return mesh
-
-func _capsule(radius: float, height: float) -> CapsuleMesh:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh.radial_segments = 10
-	return mesh
-
-func _sphere(radius: float) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	return mesh
+	_build_weapon_flash()
+	_play_animation("Combat Idle", 0.0)
 
 func _build_character() -> void:
-	_visual = Node3D.new()
-	_visual.name = "Boss_Armor_Model" if is_boss else "Raider_Armor_Model"
+	var scene_path := "res://assets/models/Naija_Raider.glb"
+	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		push_error("Naija_Raider.glb failed to load")
+		return
+	_visual = packed.instantiate() as Node3D
+	_visual.name = "Warlord_Rigged_Model" if is_boss else "Raider_Rigged_Model"
+	_visual.scale = Vector3.ONE * (1.12 if is_boss else 1.0)
 	add_child(_visual)
-	var uniform := _mat(Color(0.13, 0.09, 0.085) if is_boss else Color(0.38, 0.12, 0.07))
-	var armour := _mat(Color(0.075, 0.065, 0.07) if is_boss else Color(0.18, 0.12, 0.095), 0.16)
-	var trim := _mat(Color(0.45, 0.15, 0.07) if is_boss else Color(0.62, 0.25, 0.08))
-	var skin := _mat(Color(0.33, 0.21, 0.15))
-	var visor := _mat(Color(0.12, 0.25, 0.27), 0.35, 0.24)
-	var body_scale := 1.32 if is_boss else 1.0
-	_add_mesh(_capsule(0.34, 0.85), "Armored_Torso", Vector3(0, 1.16, 0), uniform, Vector3(body_scale, body_scale, body_scale))
-	_add_mesh(_box(Vector3(0.69, 0.72, 0.24) * body_scale), "Plate_Carrier", Vector3(0, 1.18, -0.18), armour)
-	_add_mesh(_box(Vector3(0.56, 0.56, 0.24)), "Back_Pack", Vector3(0, 1.2, 0.26), armour)
-	for side in [-1, 1]:
-		_add_mesh(_capsule(0.15, 0.68), "Leg_%d" % side, Vector3(side * 0.2, 0.48, 0), uniform)
-		_add_mesh(_box(Vector3(0.32, 0.2, 0.44)), "Boot_%d" % side, Vector3(side * 0.2, 0.13, -0.1), armour)
-		_add_mesh(_capsule(0.13, 0.62), "Arm_%d" % side, Vector3(side * 0.48 * body_scale, 1.15, -0.02), uniform)
-		_add_mesh(_sphere(0.18), "Shoulder_%d" % side, Vector3(side * 0.49 * body_scale, 1.49, 0), armour, Vector3(1.2, 0.78, 1.0))
-	_add_mesh(_sphere(0.2), "Head", Vector3(0, 1.82 * body_scale, 0), skin, Vector3(0.92, 1.1, 0.9))
-	_add_mesh(_sphere(0.235), "Helmet", Vector3(0, 1.98 * body_scale, 0), armour, Vector3(1.12, 0.72, 1.0))
-	_add_mesh(_box(Vector3(0.44, 0.1, 0.05)), "Visor", Vector3(0, 1.86 * body_scale, -0.17), visor)
-	_add_mesh(_box(Vector3(0.2, 0.14, 0.7)), "Rifle", Vector3(0.35, 1.15, -0.46), _mat(Color(0.055, 0.06, 0.065), 0.65))
-	_add_mesh(_box(Vector3(0.2, 0.2, 0.03)), "Chest_Insignia", Vector3(0, 1.42, -0.32), trim)
-	if is_boss:
-		_add_mesh(_box(Vector3(0.8, 0.14, 0.25)), "Warlord_Shoulder_Crest", Vector3(0, 1.6, -0.02), trim)
-		var tag := Label3D.new()
-		tag.text = "WARLORD"
-		tag.position = Vector3(0, 3.0, 0)
-		tag.font_size = 34
-		tag.pixel_size = 0.0045
-		tag.modulate = Color(1.0, 0.52, 0.38)
-		tag.outline_size = 6
-		_visual.add_child(tag)
+	_anim_player = _find_animation_player(_visual)
+
+func _find_animation_player(root: Node) -> AnimationPlayer:
+	if root is AnimationPlayer:
+		return root as AnimationPlayer
+	for child in root.get_children():
+		var found := _find_animation_player(child)
+		if found != null:
+			return found
+	return null
+
+func _play_animation(animation_name: String, blend: float = 0.18) -> void:
+	if _anim_player == null or not _anim_player.has_animation(animation_name):
+		return
+	if _last_animation == animation_name and _anim_player.is_playing():
+		return
+	_last_animation = animation_name
+	_anim_player.play(animation_name, blend)
+
+func _build_weapon_flash() -> void:
+	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.name = "Raider_Muzzle_Flash"
+	_muzzle_light.position = Vector3(0.18, 1.38, -0.85)
+	_muzzle_light.light_color = Color(1.0, 0.42, 0.12)
+	_muzzle_light.light_energy = 2.3
+	_muzzle_light.omni_range = 3.6
+	_muzzle_light.visible = false
+	add_child(_muzzle_light)
 
 func _physics_process(delta: float) -> void:
-	_attack_timer -= delta
-	if not is_instance_valid(target):
-		velocity = Vector3.ZERO
+	if _dead or not is_instance_valid(target):
 		return
-	var offset := target.global_position - global_position
+	_shot_timer = maxf(0.0, _shot_timer - delta)
+	_melee_timer = maxf(0.0, _melee_timer - delta)
+	_dodge_timer -= delta
+	_stagger_timer = maxf(0.0, _stagger_timer - delta)
+	if _flash_timer > 0.0:
+		_flash_timer -= delta
+		if _flash_timer <= 0.0:
+			_muzzle_light.visible = false
+	var offset: Vector3 = target.global_position - global_position
 	offset.y = 0.0
 	var distance := offset.length()
-	if distance > 0.12:
-		var direction := offset.normalized()
-		look_at(global_position + direction, Vector3.UP)
-		if distance > 9.0:
-			velocity.x = direction.x * move_speed
-			velocity.z = direction.z * move_speed
-		else:
-			velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
-			velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
+	if distance < 0.01:
+		return
+	var direction := offset / distance
+	look_at(global_position + direction, Vector3.UP)
+	if _dodge_timer <= 0.0 and distance < 17.0 and distance > 4.0:
+		_dodge_timer = randf_range(3.2, 5.6)
+		_dodge_direction = -1.0 if randf() < 0.5 else 1.0
+		velocity += Vector3(-direction.z, 0.0, direction.x) * _dodge_direction * (3.8 if is_boss else 4.6)
+	if _stagger_timer > 0.0:
+		velocity.x = move_toward(velocity.x, 0.0, 3.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 3.0 * delta)
 	else:
-		velocity.x = 0.0
-		velocity.z = 0.0
+		var strafe := Vector3(-direction.z, 0.0, direction.x) * sin(_phase + Time.get_ticks_msec() * 0.0012) * 0.68
+		var desired := Vector3.ZERO
+		if distance > 14.0:
+			desired = direction
+		elif distance > 5.6:
+			desired = strafe - direction * 0.10
+		else:
+			desired = -direction * 0.85 + strafe * 0.55
+		if desired.length_squared() > 0.01:
+			desired = desired.normalized()
+		velocity.x = move_toward(velocity.x, desired.x * move_speed, 10.0 * delta)
+		velocity.z = move_toward(velocity.z, desired.z * move_speed, 10.0 * delta)
 	if not is_on_floor():
 		velocity.y -= 18.0 * delta
 	else:
 		velocity.y = -0.2
 	move_and_slide()
-	if distance <= attack_range and _attack_timer <= 0.0:
-		_attack_timer = attack_cooldown
-		if _has_line_of_sight():
-			target.take_damage(attack_damage)
+	if distance <= 2.15:
+		_try_melee()
+	elif distance <= attack_range and _shot_timer <= 0.0:
+		_shoot_at_player()
+	if _stagger_timer > 0.0:
+		return
+	if distance <= 2.15:
+		# Preserve the currently playing punch / kick clip until its strike finishes.
+		if _melee_timer <= 0.0 or _last_animation not in ["Cross Punch", "Front Kick"]:
+			_play_animation("Combat Idle")
+	elif distance > 14.0:
+		_play_animation("Sprint" if distance > 21.0 else "Run")
+	elif distance > 5.6:
+		_play_animation("Combat Idle")
+	else:
+		_play_animation("Run", 0.1)
 
-func _has_line_of_sight() -> bool:
-	if not is_instance_valid(target):
-		return false
-	var start := global_position + Vector3.UP * (2.1 if is_boss else 1.6)
-	var finish: Vector3 = target.global_position + Vector3.UP * 1.1
+func _muzzle_position() -> Vector3:
+	return global_position + Vector3.UP * (1.36 if is_boss else 1.25) + global_transform.basis.x * 0.18 - global_transform.basis.z * 0.55
+
+func _spawn_tracer(start: Vector3, finish: Vector3) -> void:
+	var mesh := ImmediateMesh.new()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.no_depth_test = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.30, 0.11, 0.70)
+	material.emission_enabled = true
+	material.emission = Color(1.0, 0.2, 0.06)
+	material.emission_energy_multiplier = 1.8
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES, material)
+	mesh.surface_add_vertex(to_local(start))
+	mesh.surface_add_vertex(to_local(finish))
+	mesh.surface_end()
+	var tracer := MeshInstance3D.new()
+	tracer.name = "Raider_Bullet_Tracer"
+	tracer.mesh = mesh
+	add_child(tracer)
+	get_tree().create_timer(0.08).timeout.connect(func(): if is_instance_valid(tracer): tracer.queue_free())
+
+func _shoot_at_player() -> void:
+	_shot_timer = attack_cooldown if attack_cooldown > 0.1 else 1.7
+	_muzzle_light.visible = true
+	_flash_timer = 0.05
+	var start := _muzzle_position()
+	var finish: Vector3 = target.global_position + Vector3.UP * 1.12
 	var query := PhysicsRayQueryParameters3D.create(start, finish)
 	query.exclude = [get_rid()]
+	query.collision_mask = 0xFFFFFFFF
 	var result := get_world_3d().direct_space_state.intersect_ray(query)
-	return result.is_empty() or result.get("collider") == target
+	var end_point: Vector3 = result.get("position", finish)
+	_spawn_tracer(start, end_point)
+	if not result.is_empty() and result.get("collider") == target:
+		target.take_damage(attack_damage)
 
-func take_damage(amount: int) -> void:
-	if amount <= 0 or health <= 0:
+func _try_melee() -> void:
+	if _melee_timer > 0.0:
+		return
+	_melee_timer = 1.05 if not is_boss else 1.25
+	var kick := randf() < 0.48
+	_play_animation("Front Kick" if kick else "Cross Punch", 0.08)
+	if is_instance_valid(target):
+		target.take_damage((melee_damage + (5 if kick else 0)) if not is_boss else melee_damage + 7 + (6 if kick else 0))
+
+func apply_knockback(impulse: Vector3) -> void:
+	velocity += impulse
+	_stagger_timer = 0.32 if not is_boss else 0.22
+
+func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void:
+	if amount <= 0 or health <= 0 or _dead:
 		return
 	health = maxi(0, health - amount)
 	if health <= 0:
-		queue_free()
+		_dead = true
+		_play_animation("Hit React", 0.05)
+		set_physics_process(false)
+		get_tree().create_timer(0.22).timeout.connect(func(): if is_instance_valid(self): queue_free())
+		return
+	if attacker_position != Vector3.ZERO:
+		var knock_dir := global_position - attacker_position
+		knock_dir.y = 0.0
+		if knock_dir.length_squared() > 0.001:
+			velocity += knock_dir.normalized() * 2.0
+	_stagger_timer = 0.26
+	_play_animation("Hit React", 0.04)

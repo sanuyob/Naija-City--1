@@ -1,6 +1,6 @@
 Urban Strike — District 01 asset credits
 
-PBR surface texture maps used in the Godot project:
+PBR surface texture maps:
 - Road001
 - Concrete036
 - Facade021A
@@ -9,4 +9,10 @@ PBR surface texture maps used in the Godot project:
 Source: ambientCG — https://ambientcg.com/
 License: Creative Commons CC0 1.0 Universal — https://docs.ambientcg.com/license/
 
-All scene geometry, GDScript gameplay code, the procedural city district, player model and vehicle assembly in this project are original project implementation. The ambientCG textures are CC0.
+Original generated assets:
+- Alimosho-style family-compound environment and architectural detail mesh.
+- Nigerian operator and raider character geometry, equipment and colourways.
+- Humanoid skin weights and animation clips exported to glTF/GLB.
+- All generated project meshes were created for Urban Strike using MeshEditor and refined in Blender 5.3.
+
+The CC0 ambientCG maps are the only external surface texture set used in this Godot project. The generated GLB geometry and gameplay scripts are project assets.

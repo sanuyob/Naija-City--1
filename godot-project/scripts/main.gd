@@ -4,6 +4,7 @@ const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
 const HUD_SCRIPT = preload("res://scripts/hud.gd")
+const ALIMOSHO_HOUSE_SCENE = preload("res://assets/blender/alimosho_courtyard_house_01.glb")
 
 var player: UrbanPlayer
 var car: UrbanCoupe
@@ -18,6 +19,7 @@ func _ready() -> void:
 	_build_district_ground()
 	_build_road_network()
 	_build_buildings()
+	_spawn_alimosho_houses()
 	_build_street_props()
 	_build_combat_cover()
 	_spawn_player()
@@ -37,6 +39,7 @@ func _setup_input() -> void:
 	_add_key("jump", KEY_SPACE)
 	_add_key("interact", KEY_F)
 	_add_key("reload", KEY_R)
+	_add_key("melee", KEY_Q)
 	_add_mouse_action("fire", MOUSE_BUTTON_LEFT)
 	InputMap.add_action("brake")
 	_add_key("brake", KEY_SPACE)
@@ -344,8 +347,7 @@ func _build_street_props() -> void:
 		_build_street_lamp(Vector3(13, 0, z + 8))
 		_build_palm(Vector3(-15.5, 0, z + 4), 5.3)
 		_build_palm(Vector3(15.5, 0, z - 4), 5.6)
-	_build_power_pole(Vector3(-16, 0, -20))
-	_build_power_pole(Vector3(16, 0, 30))
+	_build_power_pole(Vector3(-16, 0, -20))_build_power_pole(Vector3(16, 0, 30))
 	_build_cable(Vector3(-16, 7.6, -20), Vector3(16, 7.6, 30))
 	_build_cable(Vector3(-16, 7.25, -20), Vector3(16, 7.25, 30))
 	_build_kiosk(Vector3(-14, 0, 27.5), "COLD DRINKS")
@@ -508,6 +510,63 @@ func _build_crates(pos: Vector3) -> void:
 			for slat in range(-1, 2):
 				_box_mesh(root, "Crate_Face_Board", Vector3(px + slat * 0.28, 0.55 + y * 1.12, -0.54), Vector3(0.19, 0.98, 0.04), _materials["kerb"])
 
+func _spawn_alimosho_houses() -> void:
+	# Two Alimosho family compounds placed on side streets outside the central market blocks.
+	_add_alimosho_compound("Alimosho_Compound_01", Vector3(47.0, 0.0, 14.5), 1.0, 0.0)
+	_add_alimosho_compound("Alimosho_Compound_02", Vector3(-47.0, 0.0, -17.0), 0.78, PI)
+
+func _add_alimosho_compound(compound_name: String, world_position: Vector3, scale_factor: float, yaw: float) -> void:
+	var house := ALIMOSHO_HOUSE_SCENE.instantiate() as Node3D
+	house.name = compound_name
+	house.position = world_position
+	house.rotation.y = yaw
+	house.scale = Vector3.ONE * scale_factor
+	_apply_alimosho_materials(house)
+	add_child(house)
+	_add_house_collision(house, "Bungalow_Body_Collision", Vector3(0, 1.58, 0), Vector3(14.2, 3.15, 10.7))
+	# Perimeter wall colliders leave the vehicle gate opening clear so players can enter the courtyard.
+	for side in [-1.0, 1.0]:
+		_add_house_collision(house, "Front_Perimeter_Wall", Vector3(side * 7.3, 1.12, -12.7), Vector3(9.8, 2.24, 0.22))
+		_add_house_collision(house, "Side_Perimeter_Wall", Vector3(side * 12.2, 1.12, 0), Vector3(0.22, 2.24, 25.5))
+	_add_house_collision(house, "Rear_Perimeter_Wall", Vector3(0, 1.12, 12.4), Vector3(24.6, 2.24, 0.22))
+
+func _apply_alimosho_materials(house: Node3D) -> void:
+	for child in house.get_children():
+		if not child is MeshInstance3D:
+			continue
+		var mesh_instance := child as MeshInstance3D
+		if mesh_instance.name.contains("Roof"):
+			mesh_instance.material_override = _mat(Color(0.065, 0.12, 0.16), 0.72, 0.43)
+		elif mesh_instance.name.contains("Road"):
+			mesh_instance.material_override = _materials["road"]
+		elif mesh_instance.name.contains("Plastic"):
+			mesh_instance.material_override = _mat(Color(0.015, 0.025, 0.03), 0.08, 0.34)
+		elif mesh_instance.name.contains("Paver"):
+			mesh_instance.material_override = _materials["concrete"]
+		elif mesh_instance.name.contains("Metal"):
+			mesh_instance.material_override = _materials["dark_metal"]
+		elif mesh_instance.name.contains("Glass"):
+			mesh_instance.material_override = _materials["glass"]
+		elif mesh_instance.name.contains("Foliage"):
+			mesh_instance.material_override = _materials["foliage"]
+		elif mesh_instance.name.contains("Door"):
+			mesh_instance.material_override = _materials["wood"]
+		elif mesh_instance.name.contains("Aluminium"):
+			mesh_instance.material_override = _materials["aged_metal"]
+		else:
+			mesh_instance.material_override = _materials["concrete"]
+
+func _add_house_collision(parent: Node3D, collision_name: String, local_position: Vector3, dimensions: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = collision_name
+	body.position = local_position
+	parent.add_child(body)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	collision.shape = shape
+	body.add_child(collision)
+
 func _spawn_player() -> void:
 	player = UrbanPlayer.new()
 	player.name = "Player_Operator"
@@ -601,7 +660,8 @@ func _spawn_enemy(enemy_name: String, pos: Vector3, boss: bool) -> void:
 	enemy.move_speed = 2.1 if boss else 3.1
 	enemy.attack_range = 23.0 if boss else 18.0
 	enemy.attack_damage = 14 if boss else 7
-	enemy.attack_cooldown = 1.2 if boss else 1.7
+	enemy.attack_cooldown = 1.35 if boss else 1.85
+	enemy.melee_damage = 19 if boss else 13
 	add_child(enemy)
 	enemy.target = player
 	enemies.append(enemy)
@@ -618,6 +678,8 @@ func _spawn_hud() -> void:
 	car.vehicle_disabled.connect(func(): hud.show_toast("VEHICLE DISABLED — ENGINE DAMAGED", 2.0))
 	player.player_died.connect(func(): hud.show_toast("OPERATOR DOWN — RESPAWNING", 2.0))
 	player.weapon_fired.connect(func(): pass)
+	player.hit_confirmed.connect(hud._show_hit_marker)
+	player.melee_landed.connect(func(): hud.show_toast("MELEE HIT", 0.35))
 
 func _on_player_health_changed(current: int, _maximum: int) -> void:
 	if current <= 30 and current > 0:

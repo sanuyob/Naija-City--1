@@ -10,6 +10,9 @@ var _boss_bar: ProgressBar
 var _boss_name: Label
 var _car_bar: ProgressBar
 var _toast: Label
+var _crosshair: Label
+var _hit_marker: Label
+var _hit_marker_timer: float = 0.0
 var _joystick: UrbanVirtualJoystick
 var _touch_controls: Control
 
@@ -99,6 +102,7 @@ func _build_hud() -> void:
 	_toast.modulate.a = 0.0
 	add_child(_toast)
 
+	_build_combat_reticle()
 	_build_touch_controls(screen)
 
 func _style(bg: Color, border: Color) -> StyleBoxFlat:
@@ -140,6 +144,8 @@ func _build_touch_controls(screen: Vector2) -> void:
 	brake.button_up.connect(_on_brake_up)
 	var jump := _button("JUMP", Vector2(-82, -174), Vector2(-24, -116), Color(0.31, 0.34, 0.2))
 	jump.pressed.connect(_on_jump)
+	var melee := _button("MELEE", Vector2(-250, -174), Vector2(-186, -116), Color(0.46, 0.27, 0.10))
+	melee.pressed.connect(_on_melee)
 
 	var touch_visible := DisplayServer.is_touchscreen_available() or screen.x < 900.0
 	_touch_controls.visible = touch_visible
@@ -163,8 +169,45 @@ func _button(text_value: String, top_left: Vector2, bottom_right: Vector2, color
 	_touch_controls.add_child(button)
 	return button
 
-func _process(_delta: float) -> void:
+func _build_combat_reticle() -> void:
+	_crosshair = Label.new()
+	_crosshair.text = "+"
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.offset_left = -10
+	_crosshair.offset_right = 10
+	_crosshair.offset_top = -17
+	_crosshair.offset_bottom = 17
+	_crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_crosshair.add_theme_font_size_override("font_size", 27)
+	_crosshair.add_theme_color_override("font_color", Color(0.92, 0.98, 0.92, 0.86))
+	_crosshair.add_theme_color_override("font_shadow_color", Color(0.02, 0.04, 0.05, 0.9))
+	_crosshair.add_theme_constant_override("shadow_offset_x", 1)
+	_crosshair.add_theme_constant_override("shadow_offset_y", 1)
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_crosshair)
+	_hit_marker = Label.new()
+	_hit_marker.text = "×"
+	_hit_marker.set_anchors_preset(Control.PRESET_CENTER)
+	_hit_marker.offset_left = -15
+	_hit_marker.offset_right = 15
+	_hit_marker.offset_top = -22
+	_hit_marker.offset_bottom = 22
+	_hit_marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hit_marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hit_marker.add_theme_font_size_override("font_size", 34)
+	_hit_marker.add_theme_color_override("font_color", Color(1.0, 0.35, 0.20))
+	_hit_marker.add_theme_color_override("font_shadow_color", Color.BLACK)
+	_hit_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hit_marker.visible = false
+	add_child(_hit_marker)
+
+func _process(delta: float) -> void:
+	_hit_marker_timer = maxf(0.0, _hit_marker_timer - delta)
+	if _hit_marker_timer <= 0.0 and _hit_marker != null:
+		_hit_marker.visible = false
 	if is_instance_valid(player):
+		_crosshair.visible = not player.is_driving
 		player.touch_move = _joystick.value
 		var alive := 0
 		var boss_health := 0
@@ -213,6 +256,14 @@ func _on_brake_up() -> void:
 func _on_jump() -> void:
 	if is_instance_valid(player):
 		player.touch_jump = true
+
+func _on_melee() -> void:
+	if is_instance_valid(player):
+		player.touch_melee = true
+
+func _show_hit_marker() -> void:
+	_hit_marker.visible = true
+	_hit_marker_timer = 0.16
 
 func show_toast(message: String, duration: float = 1.25) -> void:
 	_toast.text = message

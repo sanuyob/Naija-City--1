@@ -22,6 +22,25 @@ jobs:
       - name: Check out game source
         uses: actions/checkout@v4
 
+      - name: Restore generated MeshEditor and Blender GLB assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="build-inputs/urban-strike-assets.tar.gz"
+          if [[ -s "$ARCHIVE" ]]; then
+            tar -xzf "$ARCHIVE" -C godot-project/assets
+            rm -f "$ARCHIVE"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A build-inputs godot-project/assets
+            if ! git diff --cached --quiet; then
+              git commit -m "Persist Alimosho compound and Nigerian character GLB assets"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            fi
+          else
+            echo "Generated GLB source assets are already committed."
+          fi
+
       - name: Install Godot 4.8 stable
         shell: bash
         run: |
@@ -73,6 +92,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -s godot-project/assets/blender/alimosho_courtyard_house_01.glb
+          test -s godot-project/assets/models/Naija_Operator.glb
+          test -s godot-project/assets/models/Naija_Raider.glb
           "$GODOT" --headless --editor --path godot-project --quit
 
       - name: Export Godot Web build
