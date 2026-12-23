@@ -7,6 +7,8 @@ on:
       - 'godot-project/**'
       - 'build-inputs/**'
       - '.github/workflows/godot-web.yml'
+      - '!build-inputs/alimosho_two_storey_compound_01.blend'
+      - '!godot-project/assets/blender/alimosho_courtyard_house_01.glb'
   workflow_dispatch:
 
 permissions:
@@ -22,6 +24,8 @@ jobs:
     steps:
       - name: Check out game source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Restore generated MeshEditor and Blender GLB assets
         shell: bash
@@ -95,7 +99,9 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
+          export PYTHONPATH="/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
+          blender --background --python-expr "import numpy; print('NumPy', numpy.__version__)"
           URBANSTRIKE_PROJECT_ROOT="$GITHUB_WORKSPACE/godot-project" CI=1 blender --background --python build-inputs/build_alimosho_asset.py
           test -s godot-project/assets/blender/alimosho_courtyard_house_01.glb
           test -s build-inputs/alimosho_two_storey_compound_01.blend
@@ -104,6 +110,8 @@ jobs:
           git add build-inputs/alimosho_two_storey_compound_01.blend godot-project/assets/blender/alimosho_courtyard_house_01.glb
           if ! git diff --cached --quiet; then
             git commit -m "Persist Alimosho two-storey GLB and editable Blender source"
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
