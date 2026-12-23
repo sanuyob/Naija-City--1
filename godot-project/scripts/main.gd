@@ -347,7 +347,8 @@ func _build_street_props() -> void:
 		_build_street_lamp(Vector3(13, 0, z + 8))
 		_build_palm(Vector3(-15.5, 0, z + 4), 5.3)
 		_build_palm(Vector3(15.5, 0, z - 4), 5.6)
-	_build_power_pole(Vector3(-16, 0, -20))_build_power_pole(Vector3(16, 0, 30))
+	_build_power_pole(Vector3(-16, 0, -20))
+	_build_power_pole(Vector3(16, 0, 30))
 	_build_cable(Vector3(-16, 7.6, -20), Vector3(16, 7.6, 30))
 	_build_cable(Vector3(-16, 7.25, -20), Vector3(16, 7.25, 30))
 	_build_kiosk(Vector3(-14, 0, 27.5), "COLD DRINKS")
@@ -523,12 +524,12 @@ func _add_alimosho_compound(compound_name: String, world_position: Vector3, scal
 	house.scale = Vector3.ONE * scale_factor
 	_apply_alimosho_materials(house)
 	add_child(house)
-	_add_house_collision(house, "Bungalow_Body_Collision", Vector3(0, 1.58, 0), Vector3(14.2, 3.15, 10.7))
-	# Perimeter wall colliders leave the vehicle gate opening clear so players can enter the courtyard.
+	_add_house_collision(house, "Two_Storey_Compound_Body_Collision", Vector3(0, 3.13, 0), Vector3(12.15, 6.25, 10.65))
+	# Perimeter wall colliders preserve the double-gate opening for pedestrians and vehicles.
 	for side in [-1.0, 1.0]:
-		_add_house_collision(house, "Front_Perimeter_Wall", Vector3(side * 7.3, 1.12, -12.7), Vector3(9.8, 2.24, 0.22))
-		_add_house_collision(house, "Side_Perimeter_Wall", Vector3(side * 12.2, 1.12, 0), Vector3(0.22, 2.24, 25.5))
-	_add_house_collision(house, "Rear_Perimeter_Wall", Vector3(0, 1.12, 12.4), Vector3(24.6, 2.24, 0.22))
+		_add_house_collision(house, "Front_Perimeter_Wall", Vector3(side * 6.55, 1.02, -11.45), Vector3(9.0, 2.04, 0.25))
+		_add_house_collision(house, "Side_Perimeter_Wall", Vector3(side * 11.15, 1.02, 0), Vector3(0.25, 2.04, 22.8))
+	_add_house_collision(house, "Rear_Perimeter_Wall", Vector3(0, 1.02, 11.45), Vector3(22.3, 2.04, 0.25))
 
 func _apply_alimosho_materials(house: Node3D) -> void:
 	for child in house.get_children():
@@ -551,6 +552,14 @@ func _apply_alimosho_materials(house: Node3D) -> void:
 			mesh_instance.material_override = _materials["foliage"]
 		elif mesh_instance.name.contains("Door"):
 			mesh_instance.material_override = _materials["wood"]
+		elif mesh_instance.name.contains("Signage"):
+			mesh_instance.material_override = _materials["sign"]
+		elif mesh_instance.name.contains("Lights"):
+			mesh_instance.material_override = _materials["warm"]
+		elif mesh_instance.name.contains("Stucco"):
+			mesh_instance.material_override = _mat(Color(0.66, 0.58, 0.47), 0.0, 0.93)
+		elif mesh_instance.name.contains("Brick"):
+			mesh_instance.material_override = _materials["brick"]
 		elif mesh_instance.name.contains("Aluminium"):
 			mesh_instance.material_override = _materials["aged_metal"]
 		else:
