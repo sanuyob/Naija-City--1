@@ -22,6 +22,8 @@ var ammo: int = 24
 var reserve_ammo: int = 120
 var is_driving: bool = false
 var fire_down: bool = false
+var _fire_request_pending: bool = false
+var _shots_fired: int = 0
 var touch_move: Vector2 = Vector2.ZERO
 var touch_brake: bool = false
 var touch_jump: bool = false
@@ -145,7 +147,15 @@ func _build_camera() -> void:
 
 func _update_camera_rotation() -> void:
 	if camera_pivot != null:
-		camera_pivot.global_rotation = Vector3(look_pitch, look_yaw, 0.0)
+		# Apply visible weapon kick to the camera, then recover smoothly in physics.
+		camera_pivot.global_rotation = Vector3(look_pitch - _recoil_pitch, look_yaw, 0.0)
+
+func request_fire(pressed: bool) -> void:
+	if pressed:
+		_fire_request_pending = true
+		fire_down = true
+	else:
+		fire_down = false
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not is_driving:
@@ -185,7 +195,7 @@ func _physics_process(delta: float) -> void:
 		try_enter_or_exit_vehicle()
 	if Input.is_action_just_pressed("reload"):
 		reload_weapon()
-	if fire_down or Input.is_action_pressed("fire"):
+	if _fire_request_pending or fire_down or Input.is_action_pressed("fire"):
 		_fire_weapon()
 	if Input.is_action_just_pressed("melee") or touch_melee:
 		_try_melee_attack()
@@ -270,7 +280,9 @@ func _enemy_for_collider(collider: Object) -> RaiderAI:
 func _try_acquire_target(origin: Vector3, direction: Vector3, max_distance: float) -> Dictionary:
 	var best: RaiderAI
 	var best_distance := max_distance
-	var best_dot := 0.985
+	# A wider but still directional cone makes touch aiming practical without
+	# shooting through walls; every acquired target must still pass a LOS ray.
+	var best_dot := 0.92
 	for candidate in get_tree().get_nodes_in_group("enemies"):
 		var enemy := candidate as RaiderAI
 		if enemy == null or not is_instance_valid(enemy) or enemy.health <= 0:
@@ -296,10 +308,15 @@ func _try_acquire_target(origin: Vector3, direction: Vector3, max_distance: floa
 func _fire_weapon() -> void:
 	if is_driving or _shot_timer > 0.0 or _reload_timer > 0.0:
 		return
+	if camera == null or not is_instance_valid(camera):
+		return
 	if ammo <= 0:
+		_fire_request_pending = false
 		reload_weapon()
 		return
-	_shot_timer = 0.15
+	_fire_request_pending = false
+	_shot_timer = 0.13
+	_shots_fired += 1
 	_recoil_pitch = minf(0.035, _recoil_pitch + 0.014)
 	ammo -= 1
 	ammo_changed.emit(ammo, reserve_ammo)
@@ -307,7 +324,7 @@ func _fire_weapon() -> void:
 	_show_muzzle_flash()
 	var origin := camera.global_position
 	var direction := -camera.global_transform.basis.z.normalized()
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 90.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 100.0)
 	query.exclude = [get_rid()]
 	query.collision_mask = 0xFFFFFFFF
 	query.collide_with_areas = true
@@ -329,6 +346,25 @@ func _fire_weapon() -> void:
 	else:
 		impact_point = origin + direction * 42.0
 	_spawn_tracer(_muzzle_position(), impact_point)
+	# A brief impact spark is visible even when a round hits scenery.
+	_spawn_impact_spark(impact_point, enemy != null)
+
+func _spawn_impact_spark(point: Vector3, is_flesh: bool) -> void:
+	var marker := MeshInstance3D.new()
+	marker.name = "Shot_Impact_Spark"
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.055 if is_flesh else 0.035
+	sphere.height = sphere.radius * 2.0
+	marker.mesh = sphere
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.28, 0.08) if is_flesh else Color(1.0, 0.72, 0.28)
+	mat.emission_energy_multiplier = 2.5
+	marker.material_override = mat
+	get_tree().current_scene.add_child(marker)
+	marker.global_position = point
+	get_tree().create_timer(0.11).timeout.connect(func(): if is_instance_valid(marker): marker.queue_free())
 
 func _try_melee_attack() -> void:
 	if is_driving or _melee_timer > 0.0:
@@ -383,12 +419,17 @@ func exit_vehicle() -> void:
 	camera_pivot.position.y = 1.48
 	camera_arm.spring_length = 5.6
 
-func take_damage(amount: int) -> void:
+func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void:
 	if amount <= 0 or _respawn_timer >= 0.0:
 		return
 	health = maxi(0, health - amount)
 	if health > 0:
 		_react_timer = 0.30
+		if attacker_position != Vector3.ZERO:
+			var push := global_position - attacker_position
+			push.y = 0.0
+			if push.length_squared() > 0.001:
+				velocity += push.normalized() * 2.2
 		_play_animation("Hit React", 0.05)
 	health_changed.emit(health, max_health)
 	if health == 0:
