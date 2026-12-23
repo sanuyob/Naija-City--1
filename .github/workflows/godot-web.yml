@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'godot-project/**'
+      - 'build-inputs/**'
       - '.github/workflows/godot-web.yml'
   workflow_dispatch:
 
