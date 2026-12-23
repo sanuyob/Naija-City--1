@@ -100,9 +100,9 @@ jobs:
           test -s build-inputs/alimosho_two_storey_compound_01.blend
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add build-inputs/alimosho_two_storey_compound_01.blend
+          git add build-inputs/alimosho_two_storey_compound_01.blend godot-project/assets/blender/alimosho_courtyard_house_01.glb
           if ! git diff --cached --quiet; then
-            git commit -m "Add editable Blender source for Alimosho two-storey compound"
+            git commit -m "Persist Alimosho two-storey GLB and editable Blender source"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
