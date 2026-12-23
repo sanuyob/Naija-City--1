@@ -362,7 +362,10 @@ func _spawn_impact_spark(point: Vector3, is_flesh: bool) -> void:
 	mat.emission = Color(1.0, 0.28, 0.08) if is_flesh else Color(1.0, 0.72, 0.28)
 	mat.emission_energy_multiplier = 2.5
 	marker.material_override = mat
-	get_tree().current_scene.add_child(marker)
+	var scene_root: Node = get_tree().current_scene
+	if scene_root == null:
+		scene_root = get_tree().root
+	scene_root.add_child(marker)
 	marker.global_position = point
 	get_tree().create_timer(0.11).timeout.connect(func(): if is_instance_valid(marker): marker.queue_free())
 
