@@ -557,7 +557,7 @@ func _apply_alimosho_materials(house: Node3D) -> void:
 		elif mesh_instance.name.contains("Lights"):
 			mesh_instance.material_override = _materials["warm"]
 		elif mesh_instance.name.contains("Stucco"):
-			mesh_instance.material_override = _mat(Color(0.66, 0.58, 0.47), 0.0, 0.93)
+			mesh_instance.material_override = _materials["facade"]
 		elif mesh_instance.name.contains("Brick"):
 			mesh_instance.material_override = _materials["brick"]
 		elif mesh_instance.name.contains("Aluminium"):
