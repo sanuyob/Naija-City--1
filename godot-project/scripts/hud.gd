@@ -132,9 +132,15 @@ func _build_touch_controls(screen: Vector2) -> void:
 	_joystick.offset_bottom = -30
 	_touch_controls.add_child(_joystick)
 
-	var fire := _button("FIRE", Vector2(-100, -114), Vector2(-20, -34), Color(0.56, 0.12, 0.13))
+	var fire := _button("FIRE", Vector2(-104, -120), Vector2(-18, -34), Color(0.66, 0.10, 0.12))
+	fire.custom_minimum_size = Vector2(86, 86)
+	fire.z_index = 20
+	fire.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	fire.button_down.connect(_on_fire_down)
 	fire.button_up.connect(_on_fire_up)
+	# `pressed` also catches short Android taps on devices that deliver a release
+	# without a reliable hold event. The player queues it through the next shot window.
+	fire.pressed.connect(_on_fire_tap)
 	var reload := _button("RELOAD", Vector2(-178, -94), Vector2(-116, -32), Color(0.12, 0.2, 0.24))
 	reload.pressed.connect(_on_reload)
 	var drive := _button("DRIVE", Vector2(-252, -100), Vector2(-188, -36), Color(0.08, 0.39, 0.38))
@@ -159,6 +165,8 @@ func _button(text_value: String, top_left: Vector2, bottom_right: Vector2, color
 	button.offset_right = bottom_right.x
 	button.offset_bottom = bottom_right.y
 	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	button.add_theme_font_size_override("font_size", 14)
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -231,11 +239,16 @@ func _process(delta: float) -> void:
 
 func _on_fire_down() -> void:
 	if is_instance_valid(player):
-		player.fire_down = true
+		player.request_fire(true)
 
 func _on_fire_up() -> void:
 	if is_instance_valid(player):
-		player.fire_down = false
+		player.request_fire(false)
+
+func _on_fire_tap() -> void:
+	if is_instance_valid(player):
+		player.request_fire(true)
+		player.request_fire(false)
 
 func _on_reload() -> void:
 	if is_instance_valid(player):
