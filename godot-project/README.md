@@ -1,81 +1,61 @@
 # Urban Strike — District 01 (Godot 4.8)
 
-A single-player third-person urban shooter and driving prototype built with Godot 4.8. This update replaces the placeholder combat figures with rigged, stylised-realistic Nigerian characters and adds a more grounded Alimosho family-compound architecture set.
+A single-player third-person urban shooter and driving prototype. It was ported from the supplied Unity C# gameplay files to native Godot 4.8 GDScript because Unity C# components cannot run directly in Godot.
 
-## Play the published game
+## Engine
+- Godot Engine 4.8 stable
+- GDScript
+- Compatibility renderer for Web / OpenGL ES portability
+- Physics-based VehicleBody3D with four VehicleWheel3D wheels
+- Web export is configured as single-threaded for broad mobile browser support
 
-**[PLAY URBAN STRIKE IN YOUR BROWSER](https://raw.githack.com/sanuyob/Naija-City--1/gh-pages/index.html)**
+## Play
+The public browser build is intended to be played on Android Chrome using on-screen touch controls:
+- Left virtual joystick to move or steer/throttle
+- Drag the right side of the screen to look
+- FIRE, RELOAD, DRIVE, BRAKE and JUMP buttons
 
-The GitHub Actions workflow exports the Godot project and publishes the Web build to the public `gh-pages` branch. Open it on Android Chrome in landscape orientation or on desktop.
+Desktop:
+- WASD / arrow keys to move or drive
+- Mouse to look; click to capture mouse
+- Left click to fire
+- R to reload
+- F to enter / exit the coupe
+- Space to jump or brake
 
-## Visual update
-
-- Alimosho-inspired one-storey family compounds: rendered block walls, hipped long-span roof, recessed veranda, security doors and burglar-proof windows.
-- Perimeter block fence, sliding steel gate, interlocking pavers, storm drainage and a small asphalt approach.
-- Nigerian residential details: overhead water tank, generator enclosure, AC compressors, prepaid meter, satellite dish, utility pole and overhead service cables.
-- Original operator and raider character GLBs, created through MeshEditor and refined in Blender 5.3.
-- 65-bone humanoid rigs with idle, walk, run, sprint, crouch, punch, kick, hit-reaction and jump animation clips.
-- Operator field kit: olive uniform, boots, ballistic carrier, equipment pouches, radio, Nigerian flag sleeve patch and a carbine prop.
-- Raider/Warlord colourway with a dusty field uniform and neck wrap.
-
-## Combat update
-
-- The FIRE control is hold-to-fire; each shot now produces a muzzle flash and visible tracer.
-- Camera aim starts level. The hitscan ray tests physics targets, with a narrow reticle-aligned target fallback that still respects line of sight.
-- Enemy health is reduced by shots and hit-confirm feedback appears on screen.
-- Close combat uses alternating punch/kick animation clips and knockback.
-- Raider AI closes distance, strafes and dodges, fires at range, then uses punch/kick attacks up close.
-- Incoming hits trigger stagger and hit-reaction animation.
-- Mobile HUD includes FIRE, MELEE, RELOAD, DRIVE, BRAKE and JUMP controls, plus a crosshair and hit marker.
-
-## Controls
-
-### Mobile
-- Left joystick: move; when driving, steer and throttle/reverse.
-- Drag the right side of the screen: aim/look.
-- Hold FIRE: shoot.
-- MELEE: punch/kick nearby enemies.
-- RELOAD: reload magazine.
-- DRIVE: enter or exit the coupe.
-- BRAKE: brake while driving.
-- JUMP: jump while on foot.
-
-### Desktop
-- WASD / arrows: move.
-- Shift: sprint.
-- Mouse: look/aim (click the game to capture the mouse).
-- Left mouse button: fire.
-- Q: melee.
-- R: reload.
-- F: enter/exit the coupe.
-- Space: jump or brake when driving.
-- Escape: release mouse capture.
-
-## Engine and build
-
-- Godot Engine 4.8 stable.
-- GDScript gameplay and the Compatibility renderer for mobile/browser portability.
-- Web export uses the single-threaded Godot Web template.
-- Shared CC0 PBR texture maps are downloaded from ambientCG during CI.
-- The Godot Web workflow installs the engine, imports resources, validates the scene, exports the build and publishes it to `gh-pages`.
+## First district
+- Market street, cross-street and warehouse access road
+- Multi-storey retail and residential buildings, plus a two-storey walled Alimosho family compound with a Lagos-style shopfront
+- Textured façades, brick, asphalt, concrete and glass
+- Windows, balconies, shop signage, awnings and rooftop water tanks
+- Utility poles, cables, streetlights, palm trees, kiosk, bus shelter and street furniture
+- Sandbag positions, road barriers and supply crates
+- Player operator, three raider AI enemies and a Warlord boss
+- Fire-on-tap queueing, camera recoil, muzzle/impact feedback, a three-hit punch/punch/kick combo and line-of-sight target acquisition
+- Raider flanking, lateral dodges, readable melee wind-ups, short burst volleys and an enrage phase for the Warlord
+- Drivable coupe with suspension, wheel steering, acceleration, reverse, braking and crash damage
 
 ## Project structure
+- project.godot — Godot project settings
+- scenes/main.tscn — main scene
+- scripts/main.gd — procedural district and setup
+- scripts/player.gd — player controller, health, firearm and camera
+- scripts/enemy.gd — raider and boss AI
+- scripts/vehicle.gd — coupe handling and crash damage
+- scripts/hud.gd — touch HUD and status displays
+- scripts/virtual_joystick.gd — on-screen analogue joystick
+- assets/blender/ — two-storey Alimosho compound GLB and local Blender source scene
+- assets/materials/ — ambientCG PBR surface maps
+- build-inputs/build_alimosho_asset.py — reproducible Blender procedural asset builder used by GitHub Actions
+- export_presets.cfg — Web export preset
 
-- `project.godot` — engine and input settings.
-- `scenes/main.tscn` — main scene.
-- `scripts/main.gd` — district, compound placement and scene setup.
-- `scripts/player.gd` — player controller, firearm, melee, health and camera.
-- `scripts/enemy.gd` — animated raider and Warlord AI.
-- `scripts/hud.gd` — mobile HUD and touch controls.
-- `assets/models/` — Nigerian operator and raider GLBs.
-- `assets/blender/` — Alimosho family-compound GLB.
-- `assets/materials/` — shared PBR materials fetched during build.
-- `export_presets.cfg` — Godot Web preset.
+## Scope / limitations
+- The browser version is a prototype, not a complete commercial open world.
+- AI uses lightweight pursuit and raycast line-of-sight rather than a baked navigation mesh.
+- The car uses Godot's VehicleBody3D / VehicleWheel3D physics and is tuneable prototype handling, not a calibrated real-world tyre simulation.
+- Collision damage reduces condition and eventually disables the vehicle; deformable panels, breakable glass and repairs remain future work.
+- Photon multiplayer is intentionally not part of this first AI-only milestone.
+- A native Android APK has not yet been exported; the playable browser build is the first publishing target.
 
-## Scope and limitations
-
-This is a playable first-district prototype, not a finished commercial open world. AI uses lightweight pursuit and line-of-sight checks rather than a baked navigation mesh. Vehicle handling is still prototype-grade; deformation, breakable windows, repair interactions, multiplayer and a native Android APK remain future milestones.
-
-## Asset credits
-
-See `ASSET-LICENSES.txt`. PBR maps are from ambientCG under CC0 1.0. The Alimosho environment, operator and raider geometry/equipment are original assets produced for this project.
+## Credits
+See ASSET-LICENSES.txt for the ambientCG CC0 texture credits.
