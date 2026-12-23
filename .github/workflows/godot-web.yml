@@ -102,7 +102,8 @@ jobs:
           sudo apt-get install -y blender python3-numpy
           export PYTHONPATH="/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
           blender --background --python-expr "import numpy; print('NumPy', numpy.__version__)"
-          URBANSTRIKE_PROJECT_ROOT="$GITHUB_WORKSPACE/godot-project" CI=1 blender --background --python build-inputs/build_alimosho_asset.py
+          rm -f godot-project/assets/blender/alimosho_courtyard_house_01.glb build-inputs/alimosho_two_storey_compound_01.blend
+          URBANSTRIKE_PROJECT_ROOT="$GITHUB_WORKSPACE/godot-project" CI=1 blender --background --python-exit-code 1 --python build-inputs/build_alimosho_asset.py
           test -s godot-project/assets/blender/alimosho_courtyard_house_01.glb
           test -s build-inputs/alimosho_two_storey_compound_01.blend
           git config user.name "github-actions[bot]"
