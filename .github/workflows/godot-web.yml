@@ -28,6 +28,7 @@ jobs:
           set -euo pipefail
           ARCHIVE="build-inputs/urban-strike-assets.tar.gz"
           if [[ -s "$ARCHIVE" ]]; then
+            mkdir -p godot-project/assets
             tar -xzf "$ARCHIVE" -C godot-project/assets
             rm -f "$ARCHIVE"
             git config user.name "github-actions[bot]"
