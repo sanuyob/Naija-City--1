@@ -89,6 +89,23 @@ jobs:
           test -s godot-project/assets/materials/Road001/Road001_1K-JPG_Color.jpg
           test -s godot-project/assets/materials/Facade021A/Facade021A_1K-JPG_Color.jpg
 
+      - name: Build two-storey Alimosho compound in Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y blender
+          URBANSTRIKE_PROJECT_ROOT="$GITHUB_WORKSPACE/godot-project" CI=1 blender --background --python build-inputs/build_alimosho_asset.py
+          test -s godot-project/assets/blender/alimosho_courtyard_house_01.glb
+          test -s build-inputs/alimosho_two_storey_compound_01.blend
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add build-inputs/alimosho_two_storey_compound_01.blend
+          if ! git diff --cached --quiet; then
+            git commit -m "Add editable Blender source for Alimosho two-storey compound"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
       - name: Import resources and validate project
         shell: bash
         run: |
