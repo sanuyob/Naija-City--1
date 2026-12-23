@@ -316,6 +316,6 @@ else:
 bpy.ops.object.select_all(action='DESELECT')
 for o in joined: o.select_set(True)
 bpy.context.view_layer.objects.active=joined[0]
-bpy.ops.export_scene.gltf(filepath=OUT_GLB,export_format='GLB',use_selection=True,export_apply=True,export_texcoords=True,export_normals=True,export_materials='EXPORT',export_cameras=False,export_lights=False,export_yup=True,export_draco_mesh_compression_enable=False)
+bpy.ops.export_scene.gltf(filepath=OUT_GLB,export_format='GLB',use_selection=True,export_apply=True,export_texcoords=True,export_normals=True,export_materials='EXPORT',export_cameras=False,export_lights=False,export_yup=False,export_draco_mesh_compression_enable=False)
 triangles=sum(sum(max(0,len(p.vertices)-2) for p in o.data.polygons) for o in joined)
 print(json.dumps({'blend':OUT_BLEND,'glb':OUT_GLB,'preview':PREVIEW,'objects':len(joined),'triangles':triangles,'glb_bytes':os.path.getsize(OUT_GLB),'meshes':[o.name for o in joined]}))
