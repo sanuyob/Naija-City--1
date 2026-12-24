@@ -4,7 +4,7 @@ const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
 const HUD_SCRIPT = preload("res://scripts/hud.gd")
-const ALIMOSHO_HOUSE_SCENE = preload("res://assets/blender/alimosho_courtyard_house_01.glb")
+const ALIMOSHO_HOUSE_SCENE = preload("res://assets/blender/Alimosho_Compound_v10.glb")
 
 var player: UrbanPlayer
 var car: UrbanCoupe
@@ -602,58 +602,72 @@ func _add_alimosho_compound(compound_name: String, world_position: Vector3, scal
 	house.position = world_position
 	house.rotation.y = yaw
 	house.scale = Vector3.ONE * scale_factor
-	_apply_alimosho_materials(house)
 	add_child(house)
-	_add_house_collision(house, "Two_Storey_Compound_Body_Collision", Vector3(0, 3.13, 0), Vector3(12.15, 6.25, 10.65))
-	# Perimeter wall colliders preserve the double-gate opening for pedestrians and vehicles.
-	for side in [-1.0, 1.0]:
-		_add_house_collision(house, "Front_Perimeter_Wall", Vector3(side * 6.55, 1.02, -11.45), Vector3(9.0, 2.04, 0.25))
-		_add_house_collision(house, "Side_Perimeter_Wall", Vector3(side * 11.15, 1.02, 0), Vector3(0.25, 2.04, 22.8))
-	_add_house_collision(house, "Rear_Perimeter_Wall", Vector3(0, 1.02, 11.45), Vector3(22.3, 2.04, 0.25))
+	_add_alimosho_compound_physics(house)
 
-func _apply_alimosho_materials(house: Node3D) -> void:
-	for child in house.get_children():
-		if not child is MeshInstance3D:
-			continue
-		var mesh_instance := child as MeshInstance3D
-		if mesh_instance.name.contains("Roof"):
-			mesh_instance.material_override = _mat(Color(0.065, 0.12, 0.16), 0.72, 0.43)
-		elif mesh_instance.name.contains("Road"):
-			mesh_instance.material_override = _materials["road"]
-		elif mesh_instance.name.contains("Plastic"):
-			mesh_instance.material_override = _mat(Color(0.015, 0.025, 0.03), 0.08, 0.34)
-		elif mesh_instance.name.contains("Paver"):
-			mesh_instance.material_override = _materials["concrete"]
-		elif mesh_instance.name.contains("Metal"):
-			mesh_instance.material_override = _materials["dark_metal"]
-		elif mesh_instance.name.contains("Glass"):
-			mesh_instance.material_override = _materials["glass"]
-		elif mesh_instance.name.contains("Foliage"):
-			mesh_instance.material_override = _materials["foliage"]
-		elif mesh_instance.name.contains("Door"):
-			mesh_instance.material_override = _materials["wood"]
-		elif mesh_instance.name.contains("Signage"):
-			mesh_instance.material_override = _materials["sign"]
-		elif mesh_instance.name.contains("Lights"):
-			mesh_instance.material_override = _materials["warm"]
-		elif mesh_instance.name.contains("Stucco"):
-			mesh_instance.material_override = _materials["facade"]
-		elif mesh_instance.name.contains("Brick"):
-			mesh_instance.material_override = _materials["brick"]
-		elif mesh_instance.name.contains("Aluminium"):
-			mesh_instance.material_override = _materials["aged_metal"]
-		else:
-			mesh_instance.material_override = _materials["concrete"]
+func _add_alimosho_compound_physics(house: Node3D) -> void:
+	# Use the approved imported meshes for collision so the real gate and compound layout stay walkable.
+	var surface_material := PhysicsMaterial.new()
+	surface_material.friction = 0.88
+	surface_material.bounce = 0.0
+	var collision_meshes: Array[Array] = [
+		["House_Main_Architectural_Shell", "Building_Shell"],
+		["04_Roof_Combined_Mesh", "Roof_Structure"],
+		["06_Compound_Wall_And_Gates_Combined_Mesh", "Compound_Walls_And_Gates"],
+		["03_Entrance_And_Balcony_Combined_Mesh", "Entrance_Stairs_And_Balcony"],
+		["Individual_Interlocking_Paver_Field", "Interlocking_Paver_Walkway"],
+		["Interlocking_Paver_Motor_Court", "Motor_Court_Base"],
+		["Concrete_Driveway_Apron", "Driveway_Apron"],
+		["Footpath_Outside_Fence", "Outside_Footpath"],
+		["Service_Yard_Hardstanding", "Service_Yard_Floor"],
+		["Garden_Bed_Soil", "Front_Left_Planter_Bed"],
+		["Garden_Bed_Soil_001", "Front_Right_Planter_Bed"],
+		["Garden_Bed_Soil_002", "Rear_Left_Planter_Bed"],
+		["Garden_Bed_Soil_003", "Rear_Right_Planter_Bed"]
+	]
+	for entry in collision_meshes:
+		_add_imported_mesh_collision(house, String(entry[0]), String(entry[1]), surface_material)
+	# Lightweight hidden anti-climb volumes complement the visible concertina/barbed-wire meshes.
+	_add_barbed_wire_collision(house, "Barbed_Wire_Front_Left", Vector3(-8.75, 3.08, 13.13), Vector3(9.4, 0.46, 0.42), surface_material)
+	_add_barbed_wire_collision(house, "Barbed_Wire_Front_Right", Vector3(10.55, 3.08, 13.13), Vector3(5.8, 0.46, 0.42), surface_material)
+	_add_barbed_wire_collision(house, "Barbed_Wire_Left_Side", Vector3(-13.55, 3.08, 0.85), Vector3(0.42, 0.46, 24.6), surface_material)
+	_add_barbed_wire_collision(house, "Barbed_Wire_Right_Side", Vector3(13.55, 3.08, 0.85), Vector3(0.42, 0.46, 24.6), surface_material)
+	_add_barbed_wire_collision(house, "Barbed_Wire_Rear", Vector3(0.0, 3.08, -11.55), Vector3(26.7, 0.46, 0.42), surface_material)
 
-func _add_house_collision(parent: Node3D, collision_name: String, local_position: Vector3, dimensions: Vector3) -> void:
+func _add_barbed_wire_collision(house: Node3D, body_name: String, local_position: Vector3, dimensions: Vector3, surface_material: PhysicsMaterial) -> void:
 	var body := StaticBody3D.new()
-	body.name = collision_name
+	body.name = "Collision_" + body_name
 	body.position = local_position
-	parent.add_child(body)
+	body.collision_layer = 1
+	body.collision_mask = 1
+	body.physics_material_override = surface_material
+	house.add_child(body)
 	var collision := CollisionShape3D.new()
+	collision.name = body_name + "_Blocking_Volume"
 	var shape := BoxShape3D.new()
 	shape.size = dimensions
 	collision.shape = shape
+	body.add_child(collision)
+
+func _add_imported_mesh_collision(house: Node3D, source_mesh_name: String, body_name: String, surface_material: PhysicsMaterial) -> void:
+	var source_mesh := house.find_child(source_mesh_name, true, false) as MeshInstance3D
+	if source_mesh == null or source_mesh.mesh == null:
+		push_warning("Alimosho collision mesh not found: " + source_mesh_name)
+		return
+	var trimesh_shape := source_mesh.mesh.create_trimesh_shape()
+	if trimesh_shape == null:
+		push_warning("Could not create static trimesh collision for: " + source_mesh_name)
+		return
+	var body := StaticBody3D.new()
+	body.name = "Collision_" + body_name
+	body.collision_layer = 1
+	body.collision_mask = 1
+	body.physics_material_override = surface_material
+	body.transform = house.global_transform.affine_inverse() * source_mesh.global_transform
+	house.add_child(body)
+	var collision := CollisionShape3D.new()
+	collision.name = body_name + "_Trimesh"
+	collision.shape = trimesh_shape
 	body.add_child(collision)
 
 func _bake_navigation() -> void:
