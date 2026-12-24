@@ -68,7 +68,7 @@ func scenery_materials() -> Array:
 func _setup_input() -> void:
 	_add_key("move_forward", KEY_W)
 	_add_key("move_forward", KEY_UP)
-_add_key("move_back", KEY_S)
+	_add_key("move_back", KEY_S)
 	_add_key("move_back", KEY_DOWN)
 	_add_key("move_left", KEY_A)
 	_add_key("move_left", KEY_LEFT)
@@ -138,7 +138,7 @@ func _setup_world_environment() -> void:
 	fill.name = "Sky_Fill"
 	fill.rotation_degrees = Vector3(-22, 148, 0)
 	fill.light_color = Color(0.53, 0.68, 0.81)
-fill.light_energy = 0.28
+	fill.light_energy = 0.28
 	fill.shadow_enabled = false
 	add_child(fill)
 
@@ -208,7 +208,7 @@ func _box_mesh(parent: Node3D, mesh_name: String, pos: Vector3, dimensions: Vect
 	instance.position = pos
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-parent.add_child(instance)
+	parent.add_child(instance)
 	return instance
 
 func _static_box(parent: Node3D, object_name: String, pos: Vector3, dimensions: Vector3, material: Material) -> StaticBody3D:
@@ -278,7 +278,7 @@ func _build_road_network() -> void:
 		_box_mesh(self, "East_Pavement_Joint", Vector3(11.2, 0.19, z + 1.92), Vector3(4.0, 0.01, 0.035), _materials["dark_metal"])
 	for i in range(-4, 5):
 		_box_mesh(self, "Zebra_Crossing_North", Vector3(i * 1.85, 0.045, 27.7), Vector3(1.05, 0.025, 4.0), _materials["lane"])
-_box_mesh(self, "Zebra_Crossing_South", Vector3(i * 1.85, 0.045, 12.3), Vector3(1.05, 0.025, 4.0), _materials["lane"])
+		_box_mesh(self, "Zebra_Crossing_South", Vector3(i * 1.85, 0.045, 12.3), Vector3(1.05, 0.025, 4.0), _materials["lane"])
 	_box_mesh(self, "Stop_Line_North", Vector3(0, 0.05, 31.3), Vector3(16.6, 0.025, 0.15), _materials["lane"])
 	_box_mesh(self, "Stop_Line_South", Vector3(0, 0.05, 8.7), Vector3(16.6, 0.025, 0.15), _materials["lane"])
 	for side in [-1, 1]:
@@ -348,7 +348,7 @@ func _build_building(building_name: String, center: Vector3, width: float, depth
 				_box_mesh(root, "Balcony_Bottom_Rail", Vector3(x, y - 1.04, front + 1.19), Vector3(spacing * 0.9, 0.06, 0.06), _materials["dark_metal"])
 				for post in range(7):
 					var px := x - spacing * 0.43 + post * spacing * 0.86 / 6.0
-_box_mesh(root, "Balcony_Spindle", Vector3(px, y - 0.69, front + 1.19), Vector3(0.035, 0.72, 0.035), _materials["dark_metal"])
+					_box_mesh(root, "Balcony_Spindle", Vector3(px, y - 0.69, front + 1.19), Vector3(0.035, 0.72, 0.035), _materials["dark_metal"])
 		if floor_index % 2 == 0:
 			_box_mesh(root, "External_AC_Compressor", Vector3(-width * 0.36, y - 1.24, front + 0.4), Vector3(0.72, 0.48, 0.42), _materials["dark_metal"])
 	for floor_index in range(floors):
@@ -418,6 +418,7 @@ func _build_street_lamp(pos: Vector3) -> void:
 	_cylinder(root, "Lamp_Post", Vector3(0, 3.0, 0), 0.095, 6.0, _materials["dark_metal"])
 	_box_mesh(root, "Lamp_Arm", Vector3(0.38, 5.65, 0.35), Vector3(0.9, 0.08, 0.08), _materials["dark_metal"])
 	_box_mesh(root, "LED_Fixture", Vector3(0.78, 5.57, 0.35), Vector3(0.46, 0.12, 0.32), _materials["warm"])
+
 func _build_palm(pos: Vector3, height: float) -> void:
 	var root := Node3D.new()
 	root.name = "Palm_Tree"
@@ -487,7 +488,7 @@ func _build_bin(pos: Vector3) -> void:
 	_cylinder(root, "Waste_Bin_Lid", Vector3(0, 1.33, 0), 0.42, 0.12, _materials["dark_metal"])
 
 func _build_bus_shelter(pos: Vector3) -> void:
-var root := Node3D.new()
+	var root := Node3D.new()
 	root.name = "Bus_Shelter"
 	root.position = pos
 	add_child(root)
@@ -557,7 +558,7 @@ func _strut(parent: Node3D, a: Vector3, b: Vector3) -> void:
 	line.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
 
 func _build_sandbags(pos: Vector3, yaw: float) -> void:
-var root := Node3D.new()
+	var root := Node3D.new()
 	root.position = pos
 	root.rotation.y = deg_to_rad(yaw)
 	add_child(root)
@@ -627,7 +628,7 @@ func _add_alimosho_compound_physics(house: Node3D) -> void:
 	for entry in collision_meshes:
 		_add_imported_mesh_collision(house, String(entry[0]), String(entry[1]), surface_material)
 	# Lightweight hidden anti-climb volumes complement the visible concertina/barbed-wire meshes.
-_add_barbed_wire_collision(house, "Barbed_Wire_Front_Left", Vector3(-8.75, 3.08, 13.13), Vector3(9.4, 0.46, 0.42), surface_material)
+	_add_barbed_wire_collision(house, "Barbed_Wire_Front_Left", Vector3(-8.75, 3.08, 13.13), Vector3(9.4, 0.46, 0.42), surface_material)
 	_add_barbed_wire_collision(house, "Barbed_Wire_Front_Right", Vector3(10.55, 3.08, 13.13), Vector3(5.8, 0.46, 0.42), surface_material)
 	_add_barbed_wire_collision(house, "Barbed_Wire_Left_Side", Vector3(-13.55, 3.08, 0.85), Vector3(0.42, 0.46, 24.6), surface_material)
 	_add_barbed_wire_collision(house, "Barbed_Wire_Right_Side", Vector3(13.55, 3.08, 0.85), Vector3(0.42, 0.46, 24.6), surface_material)
@@ -697,7 +698,7 @@ func _spawn_recon_gear() -> void:
 
 ## Footprints of buildings and cover, for the holographic miniature.
 func _map_blocks() -> Array:
-var found: Array = []
+	var found: Array = []
 	for body in find_children("*", "StaticBody3D", true, false):
 		for child in body.get_children():
 			if child is CollisionShape3D and child.shape is BoxShape3D:
@@ -767,7 +768,7 @@ func _spawn_car() -> void:
 			car.add_child(wheel)
 			var visual := Node3D.new()
 			visual.name = "Wheel_Visual"
-wheel.add_child(visual)
+			wheel.add_child(visual)
 			var tire := CylinderMesh.new()
 			tire.radial_segments = 14
 			tire.top_radius = 0.38
@@ -837,3 +838,4 @@ func _on_player_health_changed(current: int, _maximum: int) -> void:
 
 func _on_car_condition_changed(current: float, _maximum: float) -> void:
 	if current <= 25.0 and current > 0.0:
+		hud.show_toast("VEHICLE DAMAGE CRITICAL", 0.7)
