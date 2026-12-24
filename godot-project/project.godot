@@ -11,6 +11,10 @@ boot_splash/image="res://assets/ui/boot_splash.png"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/description="Single-player third-person urban shooter prototype with AI enemies and a drivable car."
 
+[autoload]
+
+CameraRig="*res://scripts/camera_rig.gd"
+
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
