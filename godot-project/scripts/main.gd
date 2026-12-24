@@ -26,6 +26,7 @@ func _ready() -> void:
 	_spawn_alimosho_houses()
 	_build_street_props()
 	_build_combat_cover()
+	_build_parkour_yard()
 	_bake_navigation()
 	_spawn_player()
 	_spawn_car()
@@ -43,6 +44,7 @@ func _setup_input() -> void:
 	_add_key("move_right", KEY_D)
 	_add_key("move_right", KEY_RIGHT)
 	_add_key("jump", KEY_SPACE)
+	_add_key("slide", KEY_C)
 	_add_key("interact", KEY_F)
 	_add_key("reload", KEY_R)
 	_add_key("melee", KEY_Q)
@@ -494,6 +496,40 @@ func _build_combat_cover() -> void:
 	_build_crates(Vector3(4.8, 0, -52))
 	_build_crates(Vector3(-4.8, 0, -52))
 
+## Start and end of the zip line, in the parkour yard.
+const ZIP_LINE := [Vector3(-5.0, 5.3, 55.6), Vector3(3.5, 2.6, 61.0)]
+
+## Practice course on the closed end of the main road.
+func _build_parkour_yard() -> void:
+	var yard := Node3D.new()
+	yard.name = "Parkour_Yard"
+	add_child(yard)
+	var block := func(at: Vector3, size: Vector3, material: String) -> void:
+		_static_box(yard, "Parkour_Block", at + Vector3.UP * size.y * 0.5, size, _materials[material])
+		# A painted lip shows where hands and feet go.
+		_box_mesh(yard, "Parkour_Lip", at + Vector3.UP * size.y, Vector3(size.x + 0.02, 0.07, size.z + 0.02), _materials["kerb"])
+	block.call(Vector3(-5.0, 0, 34.5), Vector3(2.6, 0.45, 1.6), "concrete")   # step
+	block.call(Vector3(0.0, 0, 35.0), Vector3(3.0, 1.0, 0.35), "brick")       # vault
+	block.call(Vector3(4.6, 0, 35.5), Vector3(2.6, 1.4, 3.0), "concrete")     # climb
+	block.call(Vector3(-5.0, 0, 41.0), Vector3(3.2, 2.2, 3.0), "brick")       # high climb
+	block.call(Vector3(-5.0, 0, 47.0), Vector3(3.6, 3.0, 4.0), "plaster")     # catch and hang
+	block.call(Vector3(-5.0, 0, 54.5), Vector3(3.6, 3.0, 3.6), "plaster")     # across the gap
+	block.call(Vector3(6.2, 0, 46.0), Vector3(0.4, 3.6, 10.0), "brick")       # wall run
+	# Rail to slide under.
+	_static_box(yard, "Slide_Rail", Vector3(0.5, 1.35, 42.0), Vector3(3.0, 0.45, 0.3), _materials["dark_metal"])
+	for x in [-1.0, 2.0]:
+		_static_box(yard, "Slide_Post", Vector3(x, 0.8, 42.0), Vector3(0.14, 1.6, 0.14), _materials["dark_metal"])
+	for end in ZIP_LINE:
+		var foot := Vector3(end.x + (-1.2 if end.x < 0.0 else 1.2), 0, end.z + 0.8)
+		_cylinder(yard, "Zip_Post", Vector3(foot.x, (end.y + 0.3) * 0.5, foot.z), 0.09, end.y + 0.3, _materials["dark_metal"])
+		_strut(yard, Vector3(foot.x, end.y + 0.25, foot.z), end)
+	_strut(yard, ZIP_LINE[0], ZIP_LINE[1])
+	_label(yard, "PARKOUR YARD", Vector3(0, 4.6, 33.0), 120, Color(1.0, 0.75, 0.2)).rotation.y = PI
+
+func _strut(parent: Node3D, a: Vector3, b: Vector3) -> void:
+	var line := _cylinder(parent, "Zip_Cable", (a + b) * 0.5, 0.025, a.distance_to(b), _materials["dark_metal"])
+	line.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+
 func _build_sandbags(pos: Vector3, yaw: float) -> void:
 	var root := Node3D.new()
 	root.position = pos
@@ -646,6 +682,7 @@ func _spawn_player() -> void:
 	player = UrbanPlayer.new()
 	player.name = "Player_Operator"
 	player.position = Vector3(0.3, 0.0, 15.3)
+	player.zip_lines = [ZIP_LINE]
 	add_child(player)
 
 func _spawn_car() -> void:

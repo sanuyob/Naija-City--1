@@ -4,6 +4,8 @@ class_name CharacterVisual
 ## The parent body faces -Z; the imported model faces +Z and is turned here.
 
 const MODEL := preload("res://assets/characters/AnimationLibrary_Godot_Standard.gltf")
+const PARKOUR_CLIPS := preload("res://assets/parkour/parkour_library.res")
+const POSES := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop", "Roll"]
 const AIM_MODIFIER := preload("res://scripts/aim_modifier.gd")
 
 ## Ground speed (m/s) each clip was authored at, used to stop foot sliding.
@@ -23,6 +25,7 @@ var muzzle: Node3D
 var gun: Node3D
 var locomotion := "idle"
 var is_dead := false
+var posing := ""
 
 var _player: AnimationPlayer
 var _tree: AnimationTree
@@ -50,6 +53,7 @@ func _ready() -> void:
 	var mesh := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	_dress(mesh)
 	_add_gear()
+	_player.add_animation_library("parkour", PARKOUR_CLIPS)
 	_modifier = AIM_MODIFIER.new()
 	skeleton.add_child(_modifier)
 	_build_tree(model)
@@ -224,6 +228,29 @@ func _build_tree(model: Node3D) -> void:
 		tree.connect_node(entry[0], 1, "clip_" + entry[0])
 		previous = entry[0]
 
+	# Parkour clips are scrubbed by hand, so the body and pose stay in step.
+	var poses := AnimationNodeTransition.new()
+	poses.xfade_time = 0.0  # its clock is stopped, so a fade would never end
+	poses.input_count = POSES.size()
+	tree.add_node("poses", poses)
+	for i in POSES.size():
+		poses.set_input_name(i, POSES[i])
+		tree.add_node("park_" + POSES[i], _clip(_full_name(POSES[i])))
+		tree.connect_node("poses", i, "park_" + POSES[i])
+	tree.add_node("pose_speed", AnimationNodeTimeScale.new())
+	tree.connect_node("pose_speed", 0, "poses")
+	tree.add_node("pose_seek", AnimationNodeTimeSeek.new())
+	tree.connect_node("pose_seek", 0, "pose_speed")
+	var body := AnimationNodeTransition.new()
+	body.xfade_time = 0.14
+	body.input_count = 2
+	body.set_input_name(0, "normal")
+	body.set_input_name(1, "parkour")
+	tree.add_node("body", body)
+	tree.connect_node("body", 0, previous)
+	tree.connect_node("body", 1, "pose_seek")
+	previous = "body"
+
 	var life := AnimationNodeTransition.new()
 	life.xfade_time = 0.12
 	life.input_count = 2
@@ -243,6 +270,36 @@ func _build_tree(model: Node3D) -> void:
 	_tree.active = true
 	_tree.set("parameters/loco/transition_request", "idle")
 	_tree.set("parameters/life/transition_request", "alive")
+	_tree.set("parameters/body/transition_request", "normal")
+	_tree.set("parameters/pose_speed/scale", 0.0)
+
+func _full_name(clip: String) -> String:
+	return clip if clip == "Roll" else "parkour/" + clip
+
+func clip_length(clip: String) -> float:
+	return _player.get_animation(_full_name(clip)).length
+
+## Holds a parkour clip at the given time. The weapon is slung meanwhile.
+func pose(clip: String, at: float) -> void:
+	if is_dead:
+		return
+	if posing != clip:
+		if posing == "":
+			_tree.set("parameters/body/transition_request", "parkour")
+		posing = clip
+		_tree.set("parameters/poses/transition_request", clip)
+		gun.visible = false
+		set_aim(0.0, 0.0, 0.0)
+		_aim_weight = 0.0
+		locomotion = ""
+	_tree.set("parameters/pose_seek/seek_request", clampf(at, 0.0, clip_length(clip) - 0.001))
+
+func end_pose() -> void:
+	if posing == "":
+		return
+	posing = ""
+	gun.visible = true
+	_tree.set("parameters/body/transition_request", "normal")
 
 ## speed is metres per second along the ground.
 func set_locomotion(state: String, speed: float, backwards := false) -> void:
@@ -311,6 +368,7 @@ func hit() -> void:
 	_one_shot("hit")
 
 func die() -> void:
+	end_pose()
 	is_dead = true
 	_aim_target = 0.0
 	_aim_weight = 0.0

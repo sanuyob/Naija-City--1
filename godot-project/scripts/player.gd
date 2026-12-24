@@ -39,6 +39,10 @@ var touch_move := Vector2.ZERO
 var touch_brake := false
 var touch_jump := false
 var touch_melee := false
+var touch_slide := false
+var parkour: Parkour
+## Zip lines in the level: [start, end] pairs.
+var zip_lines: Array = []
 var vehicle: UrbanCoupe
 var visual: CharacterVisual
 var camera_pivot: Node3D
@@ -56,6 +60,8 @@ var _aim_hold := 0.0
 var _raise_time := 0.0
 var _respawn_timer := -1.0
 var _spawn_position := Vector3.ZERO
+var _fall_peak := 0.0
+var _was_airborne := false
 var _collision: CollisionShape3D
 
 func _ready() -> void:
@@ -75,6 +81,8 @@ func _ready() -> void:
 	visual = CharacterVisual.new("operator")
 	add_child(visual)
 	_build_camera()
+	parkour = Parkour.new(self)
+	reset_fall()
 	health_changed.emit(health, max_health)
 	ammo_changed.emit(ammo, reserve_ammo)
 
@@ -147,7 +155,8 @@ func _physics_process(delta: float) -> void:
 		if _respawn_timer <= 0.0:
 			_respawn()
 		return
-	if controls_enabled:
+	parkour.cooldown = maxf(0.0, parkour.cooldown - delta)
+	if controls_enabled and not parkour.active():
 		if Input.is_action_just_pressed("interact"):
 			try_enter_or_exit_vehicle()
 		if Input.is_action_just_pressed("reload"):
@@ -164,6 +173,16 @@ func _physics_process(delta: float) -> void:
 	var forward := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
 	var direction := (right * input.x - forward * input.y).normalized()
+	var jump_pressed := controls_enabled and (Input.is_action_just_pressed("jump") or touch_jump)
+	var drop_pressed := controls_enabled and (Input.is_action_just_pressed("slide") or touch_slide)
+	touch_jump = false
+	touch_slide = false
+	if parkour.active():
+		parkour.update(delta, direction * strength, jump_pressed, drop_pressed)
+		touch_melee = false
+		_raise_time = 0.0
+		_follow_camera(minf(1.0, delta * 12.0))
+		return
 	var aiming := controls_enabled and (fire_down or _fire_buffer > 0.0 or _aim_hold > 0.0) and _reload_timer <= 0.0
 	var sprinting := strength > 0.9 and not aiming and (Input.is_key_pressed(KEY_SHIFT) or sprint_toggle)
 	var speed := 0.0
@@ -179,13 +198,28 @@ func _physics_process(delta: float) -> void:
 	var planar := Vector2(velocity.x, velocity.z).move_toward(wanted, rate * delta)
 	velocity.x = planar.x
 	velocity.z = planar.y
+	var facing := direction if strength > 0.2 else -global_basis.z
 	if is_on_floor():
-		if controls_enabled and (Input.is_action_just_pressed("jump") or touch_jump):
+		if jump_pressed:
+			if _try_zip() or parkour.try_jump(facing, sprinting):
+				return
 			velocity.y = jump_velocity
+		elif drop_pressed:
+			if (sprinting or Vector2(velocity.x, velocity.z).length() > 4.0) and parkour.start_slide(facing):
+				return
+			if parkour.try_climb_down(facing):
+				return
+		elif strength > 0.5 and parkour.cooldown <= 0.0 and parkour.try_auto(direction, sprinting):
+			return
 	else:
 		velocity.y -= 18.0 * delta
-	touch_jump = false
+		if strength > 0.3 and parkour.try_catch(direction):
+			return
+		if jump_pressed and parkour.try_wall_run():
+			return
 	move_and_slide()
+	if _check_landing():
+		return
 	visual.animate_motion(self, velocity, look_yaw, look_pitch, aiming, false, is_on_floor(), delta)
 	_follow_camera(minf(1.0, delta * 18.0))
 
@@ -196,6 +230,52 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and (Input.is_action_just_pressed("melee") or touch_melee):
 		_try_melee_attack()
 	touch_melee = false
+
+func _try_zip() -> bool:
+	for line in zip_lines:
+		var hands: Vector3 = global_position + Vector3.UP * 2.0
+		if hands.distance_to(line[0]) < 1.5:
+			parkour.start_zip(line[0], line[1])
+			return true
+	return false
+
+func reset_fall() -> void:
+	_fall_peak = global_position.y
+	_was_airborne = false
+
+## Long drops need a roll; very long ones hurt even then.
+func _check_landing() -> bool:
+	if not is_on_floor():
+		_fall_peak = maxf(_fall_peak, global_position.y) if _was_airborne else global_position.y
+		_was_airborne = true
+		return false
+	if not _was_airborne:
+		return false
+	var fall := _fall_peak - global_position.y
+	reset_fall()
+	parkour.wall_run_used = false
+	if fall < 2.0:
+		return false
+	var planar := Vector3(velocity.x, 0.0, velocity.z)
+	var rolls := planar.length() > 1.5
+	var damage := int(maxf(0.0, fall - (4.0 if rolls else 3.0)) * (18.0 if rolls else 24.0))
+	if damage > 0:
+		take_damage(damage)
+	if rolls and is_alive:
+		parkour.start_roll(planar.normalized())
+		return true
+	return false
+
+## Both hands are needed for parkour.
+func cancel_weapon() -> void:
+	_fire_buffer = 0.0
+	_aim_hold = 0.0
+	_reload_timer = 0.0
+
+func set_body_height(height: float) -> void:
+	var capsule := _collision.shape as CapsuleShape3D
+	capsule.height = height
+	_collision.position.y = height * 0.5
 
 func _facing_aim() -> bool:
 	return absf(wrapf(look_yaw - rotation.y, -PI, PI)) < 1.65
@@ -274,7 +354,7 @@ func _on_bullet_struck(target: Node, _point: Vector3) -> void:
 		hit_confirmed.emit()
 
 func reload_weapon() -> void:
-	if not is_alive or is_driving or _reload_timer > 0.0 or ammo >= MAGAZINE or reserve_ammo <= 0:
+	if not is_alive or is_driving or parkour.active() or _reload_timer > 0.0 or ammo >= MAGAZINE or reserve_ammo <= 0:
 		return
 	_reload_timer = RELOAD_TIME
 	visual.reload()
@@ -308,6 +388,8 @@ func _try_melee_attack() -> void:
 			return
 
 func try_enter_or_exit_vehicle() -> void:
+	if parkour.active():
+		return
 	if is_driving:
 		exit_vehicle()
 		return
@@ -347,6 +429,7 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, _hit_po
 	if is_driving:
 		exit_vehicle()
 	is_alive = false
+	parkour.cancel()
 	fire_down = false
 	_reload_timer = 0.0
 	_respawn_timer = 4.5
@@ -361,6 +444,7 @@ func _respawn() -> void:
 	ammo = MAGAZINE
 	reserve_ammo = 150
 	visual.revive()
+	reset_fall()
 	health_changed.emit(health, max_health)
 	ammo_changed.emit(ammo, reserve_ammo)
 	get_tree().call_group("enemies", "forget_target")

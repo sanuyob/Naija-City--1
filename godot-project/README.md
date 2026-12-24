@@ -18,11 +18,16 @@ Play in a mobile browser in **landscape**:
 - Left thumb: move (small push walks, full push jogs); SPRINT toggles running
 - Drag elsewhere to look; dragging from FIRE aims while shooting
 - FIRE (hold for automatic), RELOAD, JUMP, MELEE, CAR
+- Parkour: running at a low block steps up; sprinting vaults and climbs by itself.
+  JUMP vaults, climbs or catches a ledge depending on its height; sprinting beside a wall, JUMP runs along it
+- Hanging: move sideways to shimmy, CLIMB to pull up, push away + CLIMB to eject, DROP to let go
+- SLIDE: slide while running; standing at an edge, lower into a hang. Long drops end in a roll
+- Zip line: JUMP at the upper post in the parkour yard (behind the start point)
 - DRONE: fly the recon drone; SCAN tags raiders, UP / DOWN, RECALL
 - HOLO MAP: 3D holographic map of the district and tracked raiders
 
 Desktop: WASD, mouse look (click to capture), left click fire/scan, Shift sprint,
-Ctrl walk, Space jump, R reload, Q melee, F car, G drone, E scan, M holo map.
+Ctrl walk, Space jump, C slide/drop, R reload, Q melee, F car, G drone, E scan, M holo map.
 
 ## Tests
     godot --headless --fixed-fps 60 --path godot-project -s tests/test_gameplay.gd
@@ -49,6 +54,8 @@ Ctrl walk, Space jump, R reload, Q melee, F car, G drone, E scan, M holo map.
 - scripts/character_visual.gd, aim_modifier.gd — animation, dressing, weapon
 - scripts/projectile.gd, effects.gd — bullets, impacts, synthesised sounds
 - scripts/drone.gd, drone_hud.gd, holo_map.gd, shaders/ — recon gear and holograms
+- scripts/parkour.gd — obstacle sensing and parkour moves
+- tools/build_parkour_library.gd — retargets the parkour clips onto the game rig
 - scripts/enemy.gd — raider and boss AI
 - scripts/vehicle.gd — coupe handling and crash damage
 - scripts/hud.gd — touch HUD and status displays

@@ -105,6 +105,7 @@ func _run() -> void:
 	await test_enemy_ai()
 	await test_drone()
 	await test_life_and_vehicle()
+	await test_parkour()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
@@ -268,8 +269,8 @@ func test_enemy_ai() -> void:
 	check(unaware and player.health == 100, "the district starts quiet")
 	await load_game(false)
 	park_others(0)
-	player.global_position = Vector3(0, 0.1, 48)
-	var enemy := place_enemy(0, Vector3(0, 0.05, 36), 0.0)
+	player.global_position = Vector3(-2.6, 0.1, 48)
+	var enemy := place_enemy(0, Vector3(-2.6, 0.05, 36), 0.0)
 	enemy._wait = 100.0
 	await frames(60)
 	check(enemy.state == RaiderAI.State.PATROL, "does not see a player behind its back", enemy.state_name())
@@ -411,3 +412,182 @@ func test_life_and_vehicle() -> void:
 		enemy.take_damage(10000)
 	await frames(10)
 	check(hud.alive_count() == 0 and pad.groups.has("victory"), "clearing the district offers PLAY AGAIN")
+
+## Stand the player at a spot in the yard, camera and body facing +Z.
+func start_at(at: Vector3, yaw := PI) -> void:
+	touch(0, Vector2.ZERO, false)
+	player.sprint_toggle = false
+	player.parkour.cancel()
+	player.parkour.cooldown = 0.0
+	player.global_position = at
+	player.velocity = Vector3.ZERO
+	player.look_yaw = yaw
+	player.rotation.y = yaw
+	player.health = 100
+	player.reset_fall()
+	await frames(25)
+
+## Frames until the current move ends, returning every move name seen.
+func follow(limit := 240) -> Array:
+	var seen: Array = []
+	for i in limit:
+		await frames(1)
+		var now: String = player.parkour.move
+		if now != "" and not seen.has(now):
+			seen.append(now)
+		if (now == "" or now == "hang") and not seen.is_empty() and player.is_on_floor() == (now == ""):
+			break
+	return seen
+
+func at_text() -> String:
+	return str(player.global_position.snapped(Vector3.ONE * 0.01))
+
+func test_parkour() -> void:
+	print("\n== Parkour ==")
+	await load_game()
+
+	await start_at(Vector3(-5, 0.05, 32.6))
+	stick(0, Vector2(0, -0.6))
+	var seen := await follow()
+	touch(0, Vector2.ZERO, false)
+	await frames(10)
+	check(seen.has("step") and player.global_position.y > 0.35, "walking into a low block steps up onto it", "%s %s" % [seen, at_text()])
+
+	await start_at(Vector3(0, 0.05, 33.6))
+	await tap("jump")
+	seen = await follow()
+	await frames(20)
+	check(seen.has("vault") and player.global_position.z > 35.4 and player.global_position.y < 0.3, "JUMP at a thin wall vaults over it", "%s %s" % [seen, at_text()])
+
+	await start_at(Vector3(0, 0.05, 30.0))
+	player.sprint_toggle = true
+	stick(0, Vector2(0, -1))
+	var vaulted := false
+	for i in 90:
+		await frames(1)
+		vaulted = vaulted or player.parkour.move == "vault"
+		if player.global_position.z > 36.5:
+			break
+	touch(0, Vector2.ZERO, false)
+	check(vaulted and player.global_position.z > 36.0, "sprinting vaults without pressing anything", at_text())
+
+	await start_at(Vector3(4.6, 0.05, 33.2))
+	await tap("jump")
+	seen = await follow()
+	await frames(20)
+	check(seen.has("climb") and absf(player.global_position.y - 1.4) < 0.12, "climbs a chest-high block", "%s %s" % [seen, at_text()])
+
+	await start_at(Vector3(-5, 0.05, 38.7))
+	await tap("jump")
+	seen = await follow()
+	await frames(20)
+	check(seen.has("climb") and absf(player.global_position.y - 2.2) < 0.12, "climbs a head-high wall", "%s %s" % [seen, at_text()])
+
+	await start_at(Vector3(-5, 0.05, 44.2))
+	await tap("jump")
+	seen = await follow()
+	await frames(10)
+	check(player.parkour.hanging(), "jumps and catches a high ledge", "%s %s" % [seen, at_text()])
+	check(pad.buttons.jump.label == "CLIMB" and not player.visual.gun.visible, "hanging shows CLIMB and slings the weapon")
+	var before := player.global_position
+	stick(0, Vector2(-1, 0))
+	await frames(40)
+	touch(0, Vector2.ZERO, false)
+	check(player.parkour.hanging() and absf(player.global_position.x - before.x) > 0.4, "shimmies along the ledge", "%.2f m" % (player.global_position.x - before.x))
+	stick(0, Vector2(1, 0))
+	await frames(400)
+	touch(0, Vector2.ZERO, false)
+	check(player.parkour.hanging() and player.global_position.x > -7.0 and player.global_position.x < -3.0, "cannot shimmy off the end of the ledge", at_text())
+	await tap("jump")
+	seen = await follow()
+	await frames(20)
+	check(absf(player.global_position.y - 3.0) < 0.12, "pulls up onto the roof", "%s %s" % [seen, at_text()])
+
+	# Back edge of that roof: lower down instead of jumping.
+	await start_at(Vector3(-5, 3.05, 45.5), 0.0)
+	await tap("slide")
+	await frames(80)
+	check(player.parkour.hanging() and player.global_position.y < 1.6, "lowers from an edge into a hang", at_text())
+	await tap("slide")
+	await frames(60)
+	check(not player.parkour.active() and player.global_position.y < 0.2 and player.health == 100, "drops safely from the hang", at_text())
+
+	await start_at(Vector3(-5, 0.05, 44.2))
+	await tap("jump")
+	await follow()
+	await frames(10)
+	stick(0, Vector2(0, 1))
+	await tap("jump")
+	await frames(30)
+	touch(0, Vector2.ZERO, false)
+	check(player.global_position.z < 44.0, "pushing away and JUMP ejects off the wall", at_text())
+
+	await start_at(Vector3(-5, 3.05, 46.0))
+	player.sprint_toggle = true
+	stick(0, Vector2(0, -1))
+	for i in 120:
+		await frames(1)
+		if player.global_position.z > 48.7 and player.is_on_floor() and not player.parkour.active():
+			touch(7, pad.centre_of("jump"), true)
+			await frames(2)
+			touch(7, pad.centre_of("jump"), false)
+			break
+	await frames(48)
+	touch(0, Vector2.ZERO, false)
+	await frames(60)
+	check(player.global_position.z > 52.4 and player.global_position.y > 2.8, "a running jump clears the gap between roofs", at_text())
+
+	await start_at(Vector3(-5, 3.05, 47.5), -PI / 2)
+	stick(0, Vector2(0, -0.8))
+	var rolled := false
+	for i in 150:
+		await frames(1)
+		rolled = rolled or player.parkour.move == "roll"
+	touch(0, Vector2.ZERO, false)
+	check(rolled and player.health == 100, "rolls out of a 3 m drop unhurt", "hp %d %s" % [player.health, at_text()])
+
+	await start_at(Vector3(0.5, 0.05, 37.0))
+	player.sprint_toggle = true
+	stick(0, Vector2(0, -1))
+	while player.global_position.z < 39.8:
+		await frames(1)
+	await tap("slide")
+	var low := false
+	for i in 120:
+		await frames(1)
+		if player.parkour.move == "slide" and absf(player.global_position.z - 42.0) < 0.3:
+			low = true
+	touch(0, Vector2.ZERO, false)
+	check(low and player.global_position.z > 42.5, "slides under the rail", at_text())
+
+	await start_at(Vector3(5.3, 0.05, 39.0), PI)
+	player.sprint_toggle = true
+	stick(0, Vector2(0, -1))
+	while player.global_position.z < 43.0:
+		await frames(1)
+	await tap("jump")
+	var highest := 0.0
+	var ran := false
+	for i in 45:
+		await frames(1)
+		if player.parkour.move == "wall_run":
+			ran = true
+			highest = maxf(highest, player.global_position.y)
+	check(ran and highest > 0.35, "runs along a wall", "%.2f m up, %s" % [highest, at_text()])
+	await tap("jump")
+	await frames(20)
+	touch(0, Vector2.ZERO, false)
+	check(not player.parkour.active() and player.global_position.x < 5.3, "jumps off the wall", at_text())
+
+	await start_at(Vector3(-5.0, 3.05, 55.2))
+	await tap("jump")
+	var zipped := false
+	for i in 200:
+		await frames(1)
+		zipped = zipped or player.parkour.move == "zip"
+	check(zipped and player.global_position.x > 1.0 and player.global_position.y < 0.3, "rides the zip line down", at_text())
+
+	await start_at(Vector3(0, 0.05, 2.0))
+	await tap("jump")
+	await frames(8)
+	check(not player.parkour.active() and player.global_position.y > 0.4, "JUMP in the open is still a plain jump", at_text())

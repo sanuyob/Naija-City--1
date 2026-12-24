@@ -55,6 +55,8 @@ func _on_pressed(id: String) -> void:
 			player.request_fire(true)
 		"jump":
 			player.touch_jump = true
+		"slide":
+			player.touch_slide = true
 		"reload":
 			player.reload_weapon()
 		"sprint":
@@ -136,6 +138,9 @@ func _process(delta: float) -> void:
 	controls.set_groups(groups)
 	controls.buttons.sprint.lit = player.sprint_toggle
 	controls.buttons.map.lit = holo_map.is_open
+	var hanging := player.parkour.hanging()
+	controls.buttons.jump.label = "CLIMB" if hanging else "JUMP"
+	controls.buttons.slide.label = "DROP" if hanging else "SLIDE"
 	_canvas.queue_redraw()
 	controls.queue_redraw()
 
