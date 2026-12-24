@@ -34,7 +34,7 @@ func _ready() -> void:
 	_spawn_recon_gear()
 	_spawn_hud()
 	_link_fighters()
-	# Show the first playable frame before doing CPU-heavy scenery batching.
+	# Let the browser paint the loading overlay and first world frame before static batching.
 	call_deferred("_optimise_after_first_frame")
 
 func _optimise_after_first_frame() -> void:
