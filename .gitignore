@@ -1,0 +1,8 @@
+
+# Downloaded at build time (see build-inputs/), never committed
+godot-project/assets/characters/
+godot-project/assets/materials/
+# Written by Godot's importer
+*.import
+godot-project/assets/blender/*.jpg
+godot-project/assets/blender/*.png
