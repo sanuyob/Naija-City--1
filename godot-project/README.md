@@ -9,19 +9,23 @@ A single-player third-person urban shooter and driving prototype. It was ported 
 - Physics-based VehicleBody3D with four VehicleWheel3D wheels
 - Web export is configured as single-threaded for broad mobile browser support
 
-## Play
-The public browser build is intended to be played on Android Chrome using on-screen touch controls:
-- Left virtual joystick to move or steer/throttle
-- Drag the right side of the screen to look
-- FIRE, RELOAD, DRIVE, BRAKE and JUMP buttons
+## Setup after cloning
+    bash build-inputs/fetch_character_assets.sh
+The ambientCG surface maps are fetched by the build workflow (see ASSET-LICENSES.txt).
 
-Desktop:
-- WASD / arrow keys to move or drive
-- Mouse to look; click to capture mouse
-- Left click to fire
-- R to reload
-- F to enter / exit the coupe
-- Space to jump or brake
+## Play
+Play in a mobile browser in **landscape**:
+- Left thumb: move (small push walks, full push jogs); SPRINT toggles running
+- Drag elsewhere to look; dragging from FIRE aims while shooting
+- FIRE (hold for automatic), RELOAD, JUMP, MELEE, CAR
+- DRONE: fly the recon drone; SCAN tags raiders, UP / DOWN, RECALL
+- HOLO MAP: 3D holographic map of the district and tracked raiders
+
+Desktop: WASD, mouse look (click to capture), left click fire/scan, Shift sprint,
+Ctrl walk, Space jump, R reload, Q melee, F car, G drone, E scan, M holo map.
+
+## Tests
+    godot --headless --fixed-fps 60 --path godot-project -s tests/test_gameplay.gd
 
 ## First district
 - Market street, cross-street and warehouse access road
@@ -31,19 +35,25 @@ Desktop:
 - Utility poles, cables, streetlights, palm trees, kiosk, bus shelter and street furniture
 - Sandbag positions, road barriers and supply crates
 - Player operator, three raider AI enemies and a Warlord boss
-- Fire-on-tap queueing, camera recoil, muzzle/impact feedback, a three-hit punch/punch/kick combo and line-of-sight target acquisition
-- Raider flanking, lateral dodges, readable melee wind-ups, short burst volleys and an enrage phase for the Warlord
+- Simulated bullets with travel time and tracers; headshots do double damage
+- Animated characters: walk, jog, sprint, aim, shoot, reload, hit, punch and death
+- Raider AI: patrol, sight cone and hearing, baked navigation mesh, cover, bursts, search
+- Recon drone with animated holographic HUD and a 3D tactical hologram
 - Drivable coupe with suspension, wheel steering, acceleration, reverse, braking and crash damage
 
 ## Project structure
 - project.godot — Godot project settings
 - scenes/main.tscn — main scene
 - scripts/main.gd — procedural district and setup
-- scripts/player.gd — player controller, health, firearm and camera
+- scripts/player.gd — movement, health, firearm and camera
+- scripts/character_visual.gd, aim_modifier.gd — animation, dressing, weapon
+- scripts/projectile.gd, effects.gd — bullets, impacts, synthesised sounds
+- scripts/drone.gd, drone_hud.gd, holo_map.gd, shaders/ — recon gear and holograms
 - scripts/enemy.gd — raider and boss AI
 - scripts/vehicle.gd — coupe handling and crash damage
 - scripts/hud.gd — touch HUD and status displays
-- scripts/virtual_joystick.gd — on-screen analogue joystick
+- scripts/touch_controls.gd — multitouch joystick and buttons
+- tests/ — gameplay checks and screenshot capture
 - assets/blender/ — two-storey Alimosho compound GLB and local Blender source scene
 - assets/materials/ — ambientCG PBR surface maps
 - build-inputs/build_alimosho_asset.py — reproducible Blender procedural asset builder used by GitHub Actions
@@ -51,7 +61,8 @@ Desktop:
 
 ## Scope / limitations
 - The browser version is a prototype, not a complete commercial open world.
-- AI uses lightweight pursuit and raycast line-of-sight rather than a baked navigation mesh.
+- Characters are a dressed mannequin rig, not bespoke scanned or sculpted people.
+- Weapon carry uses pistol-stance clips; dedicated rifle clips remain future work.
 - The car uses Godot's VehicleBody3D / VehicleWheel3D physics and is tuneable prototype handling, not a calibrated real-world tyre simulation.
 - Collision damage reduces condition and eventually disables the vehicle; deformable panels, breakable glass and repairs remain future work.
 - Photon multiplayer is intentionally not part of this first AI-only milestone.
@@ -71,7 +82,3 @@ Tooling references used for the modelling pipeline:
 - [Blender Skills](https://github.com/EL4CTEO/blender-skills) — reusable modelling and production guidance.
 
 Relevant Blender skill areas include core modelling, environment kits, PBR materials, character rigging, animation, game optimisation, retopology/UVs and game export. The final Alimosho GLB is assembled and exported in Blender with grouped material meshes, game-scale proportions, and mobile-oriented geometry budgets.
-
-## Combat iteration
-
-The current combat pass adds queued touch-fire taps, camera recoil, muzzle/impact feedback, a three-step punch/punch/kick player combo, wider line-of-sight-limited aim acquisition, raider flanking and dodge decisions, burst volleys, telegraphed melee attacks, and an enrage phase for the Warlord. These are prototype combat systems and have not been benchmarked against GTA VI or Watch Dogs.

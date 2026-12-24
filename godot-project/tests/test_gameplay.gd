@@ -1,0 +1,413 @@
+extends SceneTree
+## End-to-end gameplay checks. Runs the real main scene and drives it with
+## simulated screen touches.
+##   godot --headless --fixed-fps 60 --path godot-project -s tests/test_gameplay.gd
+
+var game: Node3D
+var player: UrbanPlayer
+var hud: UrbanHUD
+var pad: TouchControls
+var passed := 0
+var failed := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func check(condition: bool, label: String, detail: String = "") -> void:
+	if condition:
+		passed += 1
+		print("  PASS  ", label, "  ", detail)
+	else:
+		failed += 1
+		print("  FAIL  ", label, "  ", detail)
+
+func frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+		await process_frame
+
+func touch(finger: int, at: Vector2, down: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = finger
+	event.position = root.get_final_transform() * at
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func drag(finger: int, at: Vector2, relative: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = finger
+	event.position = root.get_final_transform() * at
+	event.relative = root.get_final_transform().get_scale() * relative
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func tap(id: String) -> void:
+	touch(7, pad.centre_of(id), true)
+	await frames(2)
+	touch(7, pad.centre_of(id), false)
+	await frames(1)
+
+func stick(finger: int, push: Vector2) -> void:
+	var base := Vector2(180, pad.size.y - 180)
+	touch(finger, base, true)
+	drag(finger, base + push * TouchControls.STICK_RADIUS, push * TouchControls.STICK_RADIUS)
+
+func load_game(freeze_enemies := true) -> void:
+	if game:
+		game.queue_free()
+		await frames(2)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	current_scene = game
+	await frames(4)
+	player = game.player
+	hud = game.hud
+	pad = hud.controls
+	pad.visible = true
+	if freeze_enemies:
+		for enemy in game.enemies:
+			enemy.process_mode = Node.PROCESS_MODE_DISABLED
+	game.car.global_position = Vector3(30, 0.6, 20)
+	await frames(30)
+
+func bullets() -> Array:
+	return get_nodes_in_group("projectiles")
+
+func place_enemy(index: int, at: Vector3, yaw: float) -> RaiderAI:
+	var enemy: RaiderAI = game.enemies[index]
+	enemy.global_position = at
+	enemy.rotation.y = yaw
+	enemy._home = at
+	enemy._destination = at
+	enemy._aim_yaw = yaw
+	return enemy
+
+## Physically present and animated, but not thinking.
+func dummy(index: int, at: Vector3) -> RaiderAI:
+	var enemy := place_enemy(index, at, PI)
+	enemy.process_mode = Node.PROCESS_MODE_INHERIT
+	enemy.set_physics_process(false)
+	return enemy
+
+func park_others(keep: int) -> void:
+	for i in game.enemies.size():
+		if i != keep:
+			game.enemies[i].process_mode = Node.PROCESS_MODE_DISABLED
+			game.enemies[i].global_position = Vector3(-40 + i * 3, 0, 55)
+
+func _run() -> void:
+	root.size = Vector2i(1280, 720)
+	await test_fire()
+	await test_movement()
+	await test_combat()
+	await test_enemy_ai()
+	await test_drone()
+	await test_life_and_vehicle()
+	print("\n%d passed, %d failed" % [passed, failed])
+	quit(1 if failed else 0)
+
+func test_fire() -> void:
+	print("\n== FIRE button and travelling bullets ==")
+	await load_game()
+	var ammo := player.ammo
+	touch(0, pad.centre_of("fire"), true)
+	await frames(2)
+	touch(0, pad.centre_of("fire"), false)
+	var seen: Array = []
+	for i in 24:
+		await frames(1)
+		if not bullets().is_empty():
+			seen.append(bullets()[0].global_position)
+	check(player.ammo == ammo - 1, "a quick tap fires exactly one round", "ammo %d -> %d" % [ammo, player.ammo])
+	check(seen.size() >= 3 and seen[0].distance_to(seen[2]) > 1.5, "the bullet exists for several frames and travels", "%d frames seen" % seen.size())
+	if seen.size() >= 3:
+		check(seen[0].distance_to(player.global_position + Vector3.UP * 1.4) < 3.5, "the bullet starts near the weapon", "%.2f m" % seen[0].distance_to(player.global_position))
+
+	await frames(40)
+	ammo = player.ammo
+	touch(0, pad.centre_of("fire"), true)
+	await frames(60)
+	touch(0, pad.centre_of("fire"), false)
+	var burst := ammo - player.ammo
+	check(burst >= 6 and burst <= 9, "holding FIRE keeps shooting", "%d rounds in one second" % burst)
+	await frames(30)
+	var after := player.ammo
+	await frames(20)
+	check(player.ammo == after, "releasing FIRE stops shooting")
+
+	await frames(60)
+	ammo = player.ammo
+	var start := player.global_position
+	stick(0, Vector2(0, -1))
+	touch(1, pad.centre_of("fire"), true)
+	await frames(60)
+	check(player.global_position.distance_to(start) > 1.5 and player.ammo < ammo, "steer with one thumb and fire with the other", "moved %.1f m, fired %d" % [player.global_position.distance_to(start), ammo - player.ammo])
+	touch(1, pad.centre_of("fire"), false)
+	touch(0, Vector2(180, 540), false)
+
+	await frames(60)
+	ammo = player.ammo
+	var yaw := player.look_yaw
+	touch(2, Vector2(850, 300), true)
+	drag(2, Vector2(930, 300), Vector2(80, 0))
+	await frames(10)
+	touch(2, Vector2(930, 300), false)
+	check(player.ammo == ammo, "dragging to look does not fire")
+	check(absf(player.look_yaw - yaw) > 0.2, "dragging turns the camera")
+
+	await tap("reload")
+	check(player.is_reloading() and player.visual.is_reload_animating(), "RELOAD starts with its animation")
+	await frames(100)
+	check(player.ammo == UrbanPlayer.MAGAZINE, "reload refills the magazine", "%d / %d" % [player.ammo, player.reserve_ammo])
+	player.ammo = 0
+	await tap("fire")
+	await frames(20)
+	check(player.is_reloading(), "firing an empty magazine reloads")
+
+func test_movement() -> void:
+	print("\n== Walking and running ==")
+	await load_game()
+	for degrees in [0.0, 90.0, 180.0, -90.0]:
+		player.global_position = Vector3(-3.0, 0.2, 38.0)
+		player.velocity = Vector3.ZERO
+		player.look_yaw = deg_to_rad(degrees)
+		await frames(20)
+		var start := player.global_position
+		var forward := -player.camera.global_basis.z
+		forward.y = 0.0
+		stick(0, Vector2(0, -1))
+		await frames(40)
+		touch(0, Vector2.ZERO, false)
+		var moved := player.global_position - start
+		moved.y = 0.0
+		check(moved.normalized().dot(forward.normalized()) > 0.98, "stick forward follows the camera at %d degrees" % int(degrees))
+		await frames(30)
+
+	player.look_yaw = 0.0
+	var gaits := [[Vector2(0, -0.45), false, "walk", 1.7], [Vector2(0, -1), false, "jog", 4.4], [Vector2(0, -1), true, "sprint", 6.8]]
+	for gait in gaits:
+		player.global_position = Vector3(-3.0, 0.2, 55.0)
+		player.velocity = Vector3.ZERO
+		player.sprint_toggle = gait[1]
+		await frames(20)
+		stick(0, gait[0])
+		await frames(4)
+		var early := Vector2(player.velocity.x, player.velocity.z).length()
+		await frames(50)
+		var speed := Vector2(player.velocity.x, player.velocity.z).length()
+		check(absf(speed - gait[3]) < 0.2 and player.visual.locomotion == gait[2], "%s speed and animation" % gait[2], "%.2f m/s, '%s'" % [speed, player.visual.locomotion])
+		if gait[2] != "walk":
+			check(early < speed * 0.6, "%s accelerates instead of snapping" % gait[2], "%.2f after 4 frames" % early)
+		var skeleton := player.visual.skeleton
+		var foot := skeleton.find_bone("DEF-foot.L")
+		var lowest := 9.0
+		var highest := -9.0
+		for i in 80:
+			await frames(1)
+			var z := skeleton.get_bone_global_pose(foot).origin.z
+			lowest = minf(lowest, z)
+			highest = maxf(highest, z)
+		check(highest - lowest > 0.25, "%s legs keep cycling (clip loops)" % gait[2], "foot swing %.2f m" % (highest - lowest))
+		touch(0, Vector2.ZERO, false)
+		await frames(30)
+	check(Vector2(player.velocity.x, player.velocity.z).length() < 0.05 and player.visual.locomotion == "idle", "comes to rest in idle")
+	var facing_test := -player.global_basis.z
+	check(facing_test.dot(Vector3(0, 0, -1)) > 0.9, "character faces the way it ran")
+
+func test_combat() -> void:
+	print("\n== Bullets against targets and walls ==")
+	await load_game()
+	player.global_position = Vector3(0, 0.1, 40)
+	var enemy := dummy(0, Vector3(0, 0.05, 25))
+	await frames(10)
+	player.look_yaw = 0.0
+	player.look_pitch = -0.06
+	await frames(20)
+	touch(0, pad.centre_of("fire"), true)
+	var first_bullet_frame := -1
+	var damaged_frame := -1
+	for i in 90:
+		await frames(1)
+		if first_bullet_frame < 0 and not bullets().is_empty():
+			first_bullet_frame = i
+		if damaged_frame < 0 and enemy.health < enemy.maximum_health:
+			damaged_frame = i
+	touch(0, pad.centre_of("fire"), false)
+	check(damaged_frame >= 0, "bullets damage a raider 15 m away", "health %d" % enemy.health)
+	check(damaged_frame - first_bullet_frame >= 6, "damage lands when the bullet arrives, not on the trigger", "%d frames of flight" % (damaged_frame - first_bullet_frame))
+	check(enemy.state == RaiderAI.State.DEAD and enemy.visual.is_dead, "raider dies and plays the death animation")
+
+	await load_game()
+	player.global_position = Vector3(0, 0.1, 40)
+	enemy = dummy(0, Vector3(0, 0.05, 28))
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(8, 4, 0.5)
+	shape.shape = box
+	wall.add_child(shape)
+	game.add_child(wall)
+	wall.global_position = Vector3(0, 2, 33)
+	await frames(30)
+	await tap("fire")
+	await frames(60)
+	check(enemy.health == enemy.maximum_health, "a wall stops bullets")
+	var fast := Projectile.fire(game, Vector3(0, 1.5, 36), Vector3(0, 0, -1), 900.0, 10, Projectile.WORLD | Projectile.ENEMY, player, Color.WHITE)
+	await frames(3)
+	check(not is_instance_valid(fast) and enemy.health == enemy.maximum_health, "even very fast bullets cannot tunnel")
+
+func test_enemy_ai() -> void:
+	print("\n== Enemy AI ==")
+	await load_game(false)
+	await frames(240)
+	var unaware := true
+	for raider in game.enemies:
+		unaware = unaware and raider.state == RaiderAI.State.PATROL
+	check(unaware and player.health == 100, "the district starts quiet")
+	await load_game(false)
+	park_others(0)
+	player.global_position = Vector3(0, 0.1, 48)
+	var enemy := place_enemy(0, Vector3(0, 0.05, 36), 0.0)
+	enemy._wait = 100.0
+	await frames(60)
+	check(enemy.state == RaiderAI.State.PATROL, "does not see a player behind its back", enemy.state_name())
+	enemy.rotation.y = PI
+	enemy._aim_yaw = PI
+	await frames(90)
+	check(enemy.state == RaiderAI.State.COMBAT, "spots a player in view and engages", enemy.state_name())
+	var health := player.health
+	var saw_enemy_bullet := false
+	for i in 420:
+		await frames(1)
+		for bullet in bullets():
+			if bullet.shooter == enemy:
+				saw_enemy_bullet = true
+	check(saw_enemy_bullet and enemy.shots_fired >= 3, "fires visible bursts", "%d shots" % enemy.shots_fired)
+	check(player.health < health, "its bullets hurt the player", "%d -> %d" % [health, player.health])
+
+	await load_game(false)
+	park_others(0)
+	player.global_position = Vector3(30, 0.1, 55)
+	enemy = place_enemy(0, Vector3(0, 0.05, 36), 0.0)
+	enemy._wait = 100.0
+	await frames(30)
+	enemy.hear_noise(Vector3(0, 0, 52), 45.0)
+	var from := enemy.global_position
+	await frames(150)
+	check(enemy.state != RaiderAI.State.PATROL, "reacts to gunfire it cannot see", enemy.state_name())
+	check(enemy.global_position.distance_to(Vector3(0, 0, 52)) < from.distance_to(Vector3(0, 0, 52)) - 4.0, "walks over to investigate", "%.1f m travelled" % enemy.global_position.distance_to(from))
+
+	var map := game.get_world_3d().navigation_map
+	var path := NavigationServer3D.map_get_path(map, Vector3(-8, 0.3, -32), Vector3(-3, 0.3, -32), true)
+	var barrier_path := NavigationServer3D.map_get_path(map, Vector3(-5.9, 0.3, -28), Vector3(-5.9, 0.3, -36), true)
+	var length := 0.0
+	for i in range(1, barrier_path.size()):
+		length += barrier_path[i - 1].distance_to(barrier_path[i])
+	check(path.size() >= 2 and barrier_path.size() > 2 and length > 8.4, "navigation mesh routes around a barrier", "%.1f m for an 8 m straight line" % length)
+
+	await load_game(false)
+	park_others(0)
+	player.global_position = Vector3(3.4, 0.1, 40)
+	enemy = place_enemy(0, Vector3(3.4, 0.05, -6), PI)
+	enemy.alert_to(player.global_position)
+	var used_cover := false
+	var ducked := false
+	player.global_position = Vector3(3.4, 0.1, 6)
+	for i in 600:
+		player.health = 100
+		await frames(1)
+		used_cover = used_cover or enemy._has_cover
+		ducked = ducked or enemy.crouched
+	check(used_cover, "moves to cover during a fight")
+	check(ducked, "crouches behind cover between bursts")
+	player.global_position = Vector3(-45, 0.1, 55)
+	await frames(1500)
+	check(enemy.state != RaiderAI.State.COMBAT, "loses track of a player who escapes", enemy.state_name())
+
+func test_drone() -> void:
+	print("\n== Recon drone and hologram ==")
+	await load_game()
+	var drone: ReconDrone = game.drone
+	await tap("drone")
+	await frames(20)
+	check(drone.deployed and drone.camera.current and drone.visible, "DRONE deploys and switches to its camera")
+	check(pad.groups == ["drone"] and drone.interface.is_visible_in_tree(), "drone controls and holographic interface appear")
+	var start := drone.global_position
+	var operator_at := player.global_position
+	stick(0, Vector2(0, -1))
+	await frames(60)
+	touch(0, Vector2.ZERO, false)
+	check(start.distance_to(drone.global_position) > 6.0 and player.global_position.distance_to(operator_at) < 0.1, "flies while the operator stays put", "%.1f m" % start.distance_to(drone.global_position))
+	var height := drone.global_position.y
+	touch(1, pad.centre_of("up"), true)
+	await frames(40)
+	touch(1, pad.centre_of("up"), false)
+	check(drone.global_position.y > height + 2.0, "UP climbs", "%.1f -> %.1f m" % [height, drone.global_position.y])
+	var tagged_before := 0
+	for enemy in game.enemies:
+		tagged_before += 1 if enemy.tagged_time > 0.0 else 0
+	await tap("scan")
+	await frames(90)
+	var tagged := 0
+	for enemy in game.enemies:
+		tagged += 1 if enemy.tagged_time > 0.0 else 0
+	check(tagged_before == 0 and tagged > 0, "SCAN tags raiders", "%d tagged" % tagged)
+	check(drone.battery < ReconDrone.MAX_BATTERY - 2.0, "battery drains in flight", "%.1f s left" % drone.battery)
+	await tap("recall")
+	await frames(40)
+	check(not drone.deployed and player.camera.current and player.controls_enabled, "RECALL returns to the operator")
+	check(game.holo_map.is_open and game.holo_map.visible and game.holo_map._pips.size() > 1, "holographic map opens with tracked contacts", "%d pips" % game.holo_map._pips.size())
+	var sweep: float = game.holo_map._sweep.rotation.y
+	await frames(10)
+	check(absf(game.holo_map._sweep.rotation.y - sweep) > 0.2, "the hologram is animated")
+	await tap("map")
+	await frames(40)
+	check(not game.holo_map.visible, "HOLO MAP button closes it")
+
+	await frames(200)
+	await tap("drone")
+	await frames(10)
+	player.take_damage(10)
+	await frames(5)
+	check(not drone.deployed and player.controls_enabled, "taking fire pulls you out of the drone")
+	drone.deploy()
+	drone.battery = 0.05
+	await frames(10)
+	check(not drone.deployed, "empty battery recalls the drone")
+
+func test_life_and_vehicle() -> void:
+	print("\n== Death, respawn, coupe and mission ==")
+	await load_game()
+	player.take_damage(500)
+	await frames(30)
+	check(not player.is_alive and player.visual.is_dead, "player dies with an animation")
+	await frames(280)
+	check(player.is_alive and player.health == 100 and not player.visual.is_dead, "and respawns")
+
+	game.car.global_position = player.global_position + Vector3(3.0, 0.6, 0)
+	game.car.linear_velocity = Vector3.ZERO
+	await frames(60)
+	await tap("car")
+	check(player.is_driving, "CAR enters the coupe")
+	var front: Vector3 = -game.car.global_basis.z
+	var from: Vector3 = game.car.global_position
+	stick(0, Vector2(0, -1))
+	await frames(120)
+	touch(0, Vector2.ZERO, false)
+	var moved: Vector3 = game.car.global_position - from
+	moved.y = 0.0
+	check(moved.length() > 2.0 and moved.normalized().dot(front) > 0.9, "the coupe drives nose first", "%.1f m" % moved.length())
+	front = -game.car.global_basis.z
+	stick(0, Vector2(0.8, -0.8))
+	await frames(60)
+	touch(0, Vector2.ZERO, false)
+	var turned: Vector3 = -game.car.global_basis.z
+	check(front.cross(turned).y < -0.05, "steering right turns right")
+
+	await load_game()
+	for enemy in game.enemies:
+		enemy.take_damage(10000)
+	await frames(10)
+	check(hud.alive_count() == 0 and pad.groups.has("victory"), "clearing the district offers PLAY AGAIN")

@@ -76,6 +76,9 @@ jobs:
           cp /tmp/godot-templates/templates/web_nothreads_release.zip "$DEST/"
           cp /tmp/godot-templates/templates/version.txt "$DEST/"
 
+      - name: Fetch CC0 character rig and animations
+        run: bash build-inputs/fetch_character_assets.sh
+
       - name: Fetch CC0 PBR surface maps
         shell: bash
         run: |
@@ -124,6 +127,12 @@ jobs:
           test -s godot-project/assets/models/Naija_Operator.glb
           test -s godot-project/assets/models/Naija_Raider.glb
           "$GODOT" --headless --editor --path godot-project --quit
+
+      - name: Run gameplay tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 900 "$GODOT" --headless --fixed-fps 60 --path godot-project -s tests/test_gameplay.gd
 
       - name: Export Godot Web build
         shell: bash
