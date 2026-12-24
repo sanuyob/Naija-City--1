@@ -23,11 +23,14 @@ Play in a mobile browser in **landscape**:
 - Hanging: move sideways to shimmy, CLIMB to pull up, push away + CLIMB to eject, DROP to let go
 - SLIDE: slide while running; standing at an edge, lower into a hang. Long drops end in a roll
 - Zip line: JUMP at the upper post in the parkour yard (behind the start point)
+- Hand to hand: tap MELEE to chain jab, cross, hook; hold for a knee, or an uppercut after a punch.
+  BLOCK (tap just before a blow to parry), DODGE (the SLIDE button near a raider).
+  MELEE on a parried, guard-broken or unaware raider is a takedown
 - DRONE: fly the recon drone; SCAN tags raiders, UP / DOWN, RECALL
 - HOLO MAP: 3D holographic map of the district and tracked raiders
 
 Desktop: WASD, mouse look (click to capture), left click fire/scan, Shift sprint,
-Ctrl walk, Space jump, C slide/drop, R reload, Q melee, F car, G drone, E scan, M holo map.
+Ctrl walk, Space jump, C slide/drop/dodge, V block, R reload, Q melee, F car, G drone, E scan, M holo map.
 
 ## Performance
 Phones start on LOW graphics (GFX button to switch): no real-time shadows, simpler
@@ -61,6 +64,7 @@ surfaces and reduced 3D resolution. Still scenery is batched by material at load
 - scripts/parkour.gd — obstacle sensing and parkour moves
 - tools/build_parkour_library.gd — retargets the parkour clips onto the game rig
 - scripts/batcher.gd, quality.gd — draw-call batching and graphics settings
+- scripts/combat.gd — attack data and the close-combat state machine
 - scripts/enemy.gd — raider and boss AI
 - scripts/vehicle.gd — coupe handling and crash damage
 - scripts/hud.gd — touch HUD and status displays

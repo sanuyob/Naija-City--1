@@ -67,7 +67,10 @@ func _on_pressed(id: String) -> void:
 		"sprint":
 			player.sprint_toggle = not player.sprint_toggle
 		"melee":
-			player.touch_melee = true
+			player.melee_down = true
+			player.melee_tap = true
+		"block":
+			player.block_down = true
 		"drone":
 			drone.deploy()
 		"map":
@@ -86,6 +89,10 @@ func _on_pressed(id: String) -> void:
 func _on_released(id: String) -> void:
 	if id == "fire":
 		player.request_fire(false)
+	elif id == "melee":
+		player.melee_down = false
+	elif id == "block":
+		player.block_down = false
 	elif id == "brake":
 		player.touch_brake = false
 
@@ -136,6 +143,8 @@ func _process(delta: float) -> void:
 		groups = ["driving"]
 	else:
 		groups = ["foot"]
+		if player.in_brawl():
+			groups.append("brawl")
 		if is_instance_valid(vehicle) and player.global_position.distance_to(vehicle.global_position) <= 4.5:
 			groups.append("car")
 	if _victory:
@@ -147,7 +156,8 @@ func _process(delta: float) -> void:
 	_watch_frame_rate(delta)
 	var hanging := player.parkour.hanging()
 	controls.buttons.jump.label = "CLIMB" if hanging else "JUMP"
-	controls.buttons.slide.label = "DROP" if hanging else "SLIDE"
+	var brawl := player.in_brawl()
+	controls.buttons.slide.label = "DROP" if hanging else ("DODGE" if brawl and not player.sprint_toggle else "SLIDE")
 	_canvas.queue_redraw()
 	controls.queue_redraw()
 

@@ -106,6 +106,7 @@ func _run() -> void:
 	await test_drone()
 	await test_life_and_vehicle()
 	await test_parkour()
+	await test_melee()
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -604,3 +605,114 @@ func test_performance() -> void:
 	check(Quality.low != before and sun.shadow_enabled == not Quality.low, "the GFX button switches graphics")
 	await tap("gfx")
 	check(Quality.low == before, "and switches back")
+
+## Face to face with one raider who does nothing unless told.
+func duel(index := 0, gap := 1.3) -> RaiderAI:
+	await load_game()
+	park_others(index)
+	var enemy := dummy(index, Vector3(0, 0.05, 2.0 - gap))
+	enemy.style = "brawler"
+	player.global_position = Vector3(0, 0.05, 2.0)
+	player.look_yaw = 0.0
+	player.rotation.y = 0.0
+	enemy.rotation.y = PI
+	await frames(10)
+	return enemy
+
+## A dummy's body only moves when its actions are stepped.
+func step_dummy(enemy: RaiderAI, count: int) -> void:
+	for i in count:
+		enemy.fighter.tick(1.0 / 60.0)
+		if enemy.fighter.busy():
+			enemy.fighter.update(1.0 / 60.0)
+		await frames(1)
+
+func test_melee() -> void:
+	print("\n== Hand to hand ==")
+	var enemy := await duel()
+	enemy.state = RaiderAI.State.COMBAT
+	check(pad.groups.has("brawl"), "BLOCK appears when a raider is close")
+	var names: Array = []
+	for i in 3:
+		await tap("melee")
+		names.append(player.fighter.move_name)
+		await step_dummy(enemy, 30)
+	check(names == ["jab", "cross", "hook"], "taps chain jab, cross, hook", str(names))
+	check(enemy.health == 100 - 8 - 11 - 15, "each blow lands its damage", str(enemy.health))
+
+	enemy = await duel()
+	enemy.state = RaiderAI.State.COMBAT
+	touch(3, pad.centre_of("melee"), true)
+	await frames(30)
+	touch(3, pad.centre_of("melee"), false)
+	await frames(2)
+	var heavy := player.fighter.move_name
+	await step_dummy(enemy, 60)
+	check(heavy == "knee" and enemy.health == 100 - 18, "holding MELEE throws one heavy blow", "%s hp %d" % [heavy, enemy.health])
+
+	enemy = await duel()
+	enemy.state = RaiderAI.State.COMBAT
+	enemy.fighter.block(true, false)
+	await tap("melee")
+	await frames(30)
+	check(enemy.health == 100 and enemy.fighter.guard < 100.0, "a raider's block stops a jab", "guard %.0f" % enemy.fighter.guard)
+	enemy.fighter.guard = 5.0
+	await frames(30)
+	await tap("melee")
+	await frames(20)
+	check(enemy.fighter.vulnerable(), "a worn guard breaks", enemy.fighter.state)
+
+	enemy = await duel()
+	enemy.fighter.telegraphed("cross")
+	await step_dummy(enemy, 9)
+	touch(4, pad.centre_of("block"), true)
+	await step_dummy(enemy, 25)
+	touch(4, pad.centre_of("block"), false)
+	check(player.health == 100 and enemy.fighter.vulnerable() and player.fighter.counter_time > 0.0, "a timed BLOCK parries", "%d %s" % [player.health, enemy.fighter.state])
+	enemy.state = RaiderAI.State.COMBAT
+	await tap("melee")
+	await step_dummy(enemy, 40)
+	check(enemy.health == 0, "a blow on a parried raider is a takedown", str(enemy.health))
+
+	enemy = await duel()
+	touch(4, pad.centre_of("block"), true)
+	await frames(30)
+	enemy.fighter.telegraphed("cross")
+	await step_dummy(enemy, 40)
+	touch(4, pad.centre_of("block"), false)
+	check(player.health == 100 and player.fighter.guard < 100.0 and not enemy.fighter.vulnerable(), "a held BLOCK only blocks", "guard %.0f" % player.fighter.guard)
+
+	enemy = await duel()
+	enemy.fighter.telegraphed("cross")
+	await step_dummy(enemy, 14)
+	await tap("slide")
+	await step_dummy(enemy, 30)
+	check(player.health == 100 and player.global_position.z > 2.8, "DODGE slips the blow", "hp %d z %.1f" % [player.health, player.global_position.z])
+
+	enemy = await duel()
+	enemy.fighter.telegraphed("uppercut")
+	await step_dummy(enemy, 75)
+	check(player.health == 100 - 24 and player.fighter.state == "down", "an uppercut knocks you down", "%d %s" % [player.health, player.fighter.state])
+	await frames(120)
+	check(player.fighter.state == "", "and you get back up")
+
+	enemy = await duel()
+	enemy.rotation.y = 0.0
+	await frames(2)
+	await tap("melee")
+	await frames(10)
+	check(enemy.health == 0, "an unaware raider can be taken down from behind", str(enemy.health))
+
+	# The raiders fight back on their own.
+	await load_game(false)
+	park_others(0)
+	var raider := place_enemy(0, Vector3(0, 0.05, 0.6), PI)
+	player.global_position = Vector3(0, 0.05, 2.0)
+	raider.alert_to(player.global_position)
+	var attacks := {}
+	for i in 420:
+		await frames(1)
+		if raider.fighter.state == "attack":
+			attacks[raider.fighter.serial] = raider.fighter.move_name
+		player.health = 100
+	check(attacks.size() >= 2, "a close raider attacks with strikes", str(attacks.values()))

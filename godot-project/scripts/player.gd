@@ -7,6 +7,8 @@ signal weapon_fired
 signal hit_confirmed
 signal player_died
 signal melee_landed
+## Words for the HUD: PARRY, COUNTER, GUARD BROKEN...
+signal combat_call(text: String)
 
 const MAGAZINE := 30
 const FIRE_INTERVAL := 0.12
@@ -24,7 +26,6 @@ const PITCH_LIMIT := Vector2(-0.75, 0.62)
 @export var max_health := 100
 @export var shot_damage := 34
 @export var headshot_damage := 68
-@export var melee_damage := 45
 
 var health := 100
 var ammo := MAGAZINE
@@ -38,7 +39,11 @@ var sprint_toggle := false
 var touch_move := Vector2.ZERO
 var touch_brake := false
 var touch_jump := false
-var touch_melee := false
+var melee_down := false
+## Remembers a tap too short to be seen as held.
+var melee_tap := false
+var block_down := false
+var fighter: Fighter
 var touch_slide := false
 var parkour: Parkour
 ## Zip lines in the level: [start, end] pairs.
@@ -55,7 +60,11 @@ var shots_fired := 0
 var _fire_buffer := 0.0
 var _shot_timer := 0.0
 var _reload_timer := 0.0
-var _melee_timer := 0.0
+var _melee_held := -1.0
+## A held button has already thrown its heavy blow.
+var _melee_spent := false
+var _block_was := false
+var _shake := 0.0
 var _aim_hold := 0.0
 var _raise_time := 0.0
 var _respawn_timer := -1.0
@@ -82,6 +91,10 @@ func _ready() -> void:
 	add_child(visual)
 	_build_camera()
 	parkour = Parkour.new(self)
+	fighter = Fighter.new(self, visual)
+	fighter.health_left = func() -> int: return health if is_alive else 0
+	fighter.hurt = take_damage
+	fighter.landed.connect(show_blow)
 	reset_fall()
 	health_changed.emit(health, max_health)
 	ammo_changed.emit(ammo, reserve_ammo)
@@ -138,7 +151,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(0.0, _shot_timer - delta)
-	_melee_timer = maxf(0.0, _melee_timer - delta)
 	_fire_buffer = maxf(0.0, _fire_buffer - delta)
 	_aim_hold = maxf(0.0, _aim_hold - delta)
 	if _reload_timer > 0.0:
@@ -179,9 +191,19 @@ func _physics_process(delta: float) -> void:
 	touch_slide = false
 	if parkour.active():
 		parkour.update(delta, direction * strength, jump_pressed, drop_pressed)
-		touch_melee = false
+		_melee_held = -1.0
+		melee_tap = false
 		_raise_time = 0.0
 		_follow_camera(minf(1.0, delta * 12.0))
+		return
+	fighter.tick(delta)
+	_shake_camera(delta)
+	drop_pressed = _fight_input(delta, direction * strength, drop_pressed, sprinting_input(strength))
+	if fighter.busy():
+		fighter.update(delta)
+		_raise_time = 0.0
+		reset_fall()
+		_follow_camera(minf(1.0, delta * 14.0))
 		return
 	var aiming := controls_enabled and (fire_down or _fire_buffer > 0.0 or _aim_hold > 0.0) and _reload_timer <= 0.0
 	var sprinting := strength > 0.9 and not aiming and (Input.is_key_pressed(KEY_SHIFT) or sprint_toggle)
@@ -227,9 +249,94 @@ func _physics_process(delta: float) -> void:
 	var wants_shot := controls_enabled and (fire_down or _fire_buffer > 0.0)
 	if wants_shot and _raise_time >= 0.11 and _facing_aim():
 		_fire_weapon()
-	if controls_enabled and (Input.is_action_just_pressed("melee") or touch_melee):
-		_try_melee_attack()
-	touch_melee = false
+
+
+func sprinting_input(strength: float) -> bool:
+	return strength > 0.9 and (Input.is_key_pressed(KEY_SHIFT) or sprint_toggle)
+
+## True when a raider is close enough for hands to matter.
+func in_brawl() -> bool:
+	return is_alive and not is_driving and fighter.nearest(4.5) != null
+
+## Tap MELEE for a quick blow, hold it for a heavy one. Returns whether the
+## SLIDE/DODGE press is still unused.
+func _fight_input(delta: float, stick: Vector3, drop_pressed: bool, sprinting: bool) -> bool:
+	if not controls_enabled or not is_on_floor():
+		_melee_held = -1.0
+		return drop_pressed
+	var held := melee_down or Input.is_action_pressed("melee")
+	if not held:
+		_melee_spent = false
+	if (held or melee_tap) and not _melee_spent:
+		_melee_held = maxf(_melee_held, 0.0) + (delta if held else 0.0)
+	if _melee_held >= 0.0 and (not held or _melee_held >= 0.9):
+		_melee_spent = held
+		var charge := _melee_held
+		_melee_held = -1.0
+		_strike(stick, charge)
+	melee_tap = false
+	var guarding := block_down or Input.is_action_pressed("block")
+	if guarding:
+		if fighter.state == "":
+			# Only a fresh press can parry; holding the button just blocks.
+			fighter.block(true, not _block_was)
+			cancel_weapon()
+	else:
+		fighter.block(false)
+	_block_was = guarding
+	if (drop_pressed or Input.is_action_just_pressed("dodge")) and in_brawl() and not sprinting:
+		if fighter.dodge(stick.normalized()):
+			cancel_weapon()
+		return false
+	return drop_pressed
+
+func _strike(stick: Vector3, charge: float) -> void:
+	var aim := stick.normalized() if stick.length() > 0.2 else Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
+	var other := fighter.nearest(2.3, aim)
+	if fighter.ready() and other != null:
+		var behind := other.forward().dot((other.body.global_position - global_position).normalized()) > 0.4
+		if other.vulnerable() or (behind and other.unaware.call()):
+			var boss: bool = other.body is RaiderAI and other.body.is_boss
+			fighter.block(false)
+			fighter.takedown(other, 140 if boss else 999)
+			cancel_weapon()
+			return
+	fighter.block(false)
+	var started := fighter.light(aim) if charge < 0.3 else fighter.heavy(aim, 1.5 if charge >= 0.75 else 1.0)
+	if started:
+		cancel_weapon()
+
+## Impact feedback for a blow dealt or taken.
+func show_blow(victim: Fighter, move: Dictionary, result: String) -> void:
+	if result == "dodged":
+		if victim == fighter and fighter.counter_time > 0.0:
+			combat_call.emit("PERFECT DODGE")
+		return
+	var at := victim.body.global_position + Vector3.UP * 1.45
+	var heavy: bool = result in ["down", "broken", "takedown", "parried"] or move.react != "light"
+	Effects.sound(get_parent(), "punch" if result not in ["blocked", "parried"] else "block", at, 4.0 if heavy else 0.0)
+	Effects.impact(get_parent(), at, Vector3.UP, false)
+	_shake = maxf(_shake, 0.11 if heavy else 0.045)
+	_hit_stop(0.09 if heavy else 0.045)
+	var words := {"parried": "PARRY!", "broken": "GUARD BROKEN", "takedown": "TAKEDOWN", "blocked": "BLOCKED"}
+	if words.has(result):
+		combat_call.emit(words[result])
+	elif result == "down":
+		combat_call.emit("KNOCKDOWN")
+	if victim != fighter:
+		melee_landed.emit()
+
+## A few frames of near stillness sell the weight of a hit.
+func _hit_stop(seconds: float) -> void:
+	if DisplayServer.get_name() == "headless" or Engine.time_scale < 1.0:
+		return
+	Engine.time_scale = 0.08
+	get_tree().create_timer(seconds, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+
+func _shake_camera(delta: float) -> void:
+	_shake = move_toward(_shake, 0.0, delta * 0.5)
+	camera.h_offset = 0.65 + randf_range(-_shake, _shake)
+	camera.v_offset = randf_range(-_shake, _shake)
 
 func _try_zip() -> bool:
 	for line in zip_lines:
@@ -369,24 +476,6 @@ func _finish_reload() -> void:
 	reserve_ammo -= amount
 	ammo_changed.emit(ammo, reserve_ammo)
 
-func _try_melee_attack() -> void:
-	if _melee_timer > 0.0:
-		return
-	_melee_timer = 0.7
-	visual.melee()
-	var forward := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
-	rotation.y = look_yaw
-	for node in get_tree().get_nodes_in_group("enemies"):
-		var enemy := node as RaiderAI
-		if enemy == null or enemy.health <= 0:
-			continue
-		var offset := enemy.global_position - global_position
-		offset.y = 0.0
-		if offset.length() < 2.1 and forward.dot(offset.normalized()) > 0.25:
-			enemy.take_damage(melee_damage, global_position)
-			melee_landed.emit()
-			return
-
 func try_enter_or_exit_vehicle() -> void:
 	if parkour.active():
 		return
@@ -424,12 +513,15 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, _hit_po
 	health = maxi(0, health - amount)
 	health_changed.emit(health, max_health)
 	if health > 0:
-		visual.hit()
+		if not fighter.busy():
+			visual.hit()
 		return
 	if is_driving:
 		exit_vehicle()
 	is_alive = false
 	parkour.cancel()
+	fighter.reset()
+	Engine.time_scale = 1.0
 	fire_down = false
 	_reload_timer = 0.0
 	_respawn_timer = 4.5
@@ -444,6 +536,7 @@ func _respawn() -> void:
 	ammo = MAGAZINE
 	reserve_ammo = 150
 	visual.revive()
+	fighter.reset()
 	reset_fall()
 	health_changed.emit(health, max_health)
 	ammo_changed.emit(ammo, reserve_ammo)

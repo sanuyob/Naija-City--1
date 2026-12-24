@@ -15,7 +15,18 @@ const BULLET_SPEED := 48.0
 @export var attack_range := 30.0
 @export var attack_damage := 7
 @export var attack_cooldown := 1.5
-@export var melee_damage := 14
+## Fighting style; decides the combos and how often blows are answered.
+@export var style := "brawler"
+
+const STYLES := {
+	"boxer":    {"combos": [["jab", "cross"], ["jab", "cross", "hook"], ["jab"]], "block": 0.42, "dodge": 0.2, "parry": 0.0, "pause": 1.3},
+	"striker":  {"combos": [["knee"], ["jab", "uppercut"], ["cross", "knee"]], "block": 0.28, "dodge": 0.12, "parry": 0.0, "pause": 1.5},
+	"brawler":  {"combos": [["hook"], ["cross", "cross"], ["hook", "uppercut"]], "block": 0.18, "dodge": 0.08, "parry": 0.0, "pause": 1.6},
+	"warlord":  {"combos": [["jab", "cross", "uppercut"], ["knee", "hook"], ["hook", "hook", "uppercut"]], "block": 0.55, "dodge": 0.15, "parry": 0.25, "pause": 0.9},
+}
+
+## Only one raider presses the attack at a time; the rest circle.
+static var _attacker: RaiderAI
 
 var health := 100
 var target: UrbanPlayer
@@ -47,7 +58,12 @@ var _has_cover := false
 var _lost_time := 0.0
 var _blind := true
 var _search_left := 0
-var _melee_timer := 0.0
+var fighter: Fighter
+var _combo: Array = []
+var _pause := 0.6
+var _guard_time := 0.0
+var _seen_serial := 0
+var _circle := 1.0
 var _aim_yaw := 0.0
 var _aim_pitch := 0.0
 var _collision: CollisionShape3D
@@ -76,6 +92,11 @@ func _ready() -> void:
 	add_child(visual)
 	_think = randf_range(0.0, 0.15)
 	_aim_yaw = rotation.y
+	fighter = Fighter.new(self, visual)
+	fighter.health_left = func() -> int: return health
+	fighter.hurt = func(amount: int, from: Vector3) -> void: take_damage(amount, from)
+	fighter.unaware = func() -> bool: return state != State.COMBAT
+	_circle = 1.0 if randf() < 0.5 else -1.0
 	_wait = randf_range(3.0, 6.0)
 
 func chest_position() -> Vector3:
@@ -204,7 +225,6 @@ func _physics_process(delta: float) -> void:
 	tagged_time = maxf(0.0, tagged_time - delta)
 	_cooldown = maxf(0.0, _cooldown - delta)
 	_burst_gap = maxf(0.0, _burst_gap - delta)
-	_melee_timer = maxf(0.0, _melee_timer - delta)
 	_think -= delta
 	if _reload > 0.0:
 		_reload -= delta
@@ -215,6 +235,18 @@ func _physics_process(delta: float) -> void:
 		if visual != null and target != null:
 			visual.set_animated(not Quality.low or global_position.distance_to(target.global_position) < 45.0)
 		_sense(0.15)
+
+	fighter.tick(delta)
+	_pause = maxf(0.0, _pause - delta)
+	if fighter.state == "block":
+		_guard_time -= delta
+		if _guard_time <= 0.0:
+			fighter.block(false)
+	_read_attack()
+	if fighter.busy():
+		fighter.update(delta)
+		_aim_yaw = rotation.y
+		return
 
 	var wanted := Vector3.ZERO
 	var aiming := false
@@ -252,7 +284,7 @@ func _physics_process(delta: float) -> void:
 					_wait = 1.4
 		State.COMBAT:
 			wanted = _fight(delta)
-			aiming = _reload <= 0.0 and not (crouched and _cooldown > 0.35)
+			aiming = _reload <= 0.0 and not (crouched and _cooldown > 0.35) and not _brawling()
 
 	if wanted.length() > 0.1 and state != State.SEARCH and not (state == State.COMBAT and sees_target):
 		_aim_yaw = atan2(-wanted.x, -wanted.z)
@@ -319,10 +351,9 @@ func _fight(delta: float) -> Vector3:
 		return Vector3.ZERO
 
 	var distance := global_position.distance_to(target.global_position)
-	if distance < 1.9 and sees_target:
-		crouched = false
-		_melee()
-		return Vector3.ZERO
+	if _brawling():
+		return _brawl(distance)
+	_release_attack()
 
 	_cover_time -= delta
 	if _cover_time <= 0.0:
@@ -385,18 +416,73 @@ func _fire_round() -> void:
 	Effects.muzzle_flash(visual.muzzle, Color(1.0, 0.4, 0.15))
 	Effects.sound(get_parent(), "shot", muzzle, -9.0)
 
-func _melee() -> void:
-	if _melee_timer > 0.0:
-		return
-	_melee_timer = 1.2
-	visual.melee()
-	get_tree().create_timer(0.3, false).timeout.connect(_resolve_melee)
+# ------------------------------------------------------------- hand to hand
 
-func _resolve_melee() -> void:
-	if state == State.DEAD or not is_instance_valid(target):
+func _brawling() -> bool:
+	return sees_target and is_instance_valid(target) and not target.is_driving and global_position.distance_to(target.global_position) < 3.4 and absf(global_position.y - target.global_position.y) < 1.2
+
+## Guard or slip when the operator throws something this way.
+func _read_attack() -> void:
+	if state != State.COMBAT or not is_instance_valid(target):
 		return
-	if global_position.distance_to(target.global_position) < 2.3:
-		target.take_damage(melee_damage, global_position)
+	var theirs: Fighter = target.fighter
+	if theirs.state != "attack" or theirs.serial == _seen_serial:
+		return
+	_seen_serial = theirs.serial
+	var offset := target.global_position - global_position
+	if offset.length() > 2.6 or not fighter.ready() or (-global_basis.z).dot(offset.normalized()) < 0.3:
+		return
+	var skill: Dictionary = STYLES[style]
+	var roll := randf()
+	if roll < skill.block:
+		fighter.block(true, randf() < skill.parry)
+		_guard_time = 0.55
+		_combo.clear()
+	elif roll < skill.block + skill.dodge:
+		var side := offset.cross(Vector3.UP).normalized() * _circle
+		fighter.dodge((-offset.normalized() + side).normalized())
+		_combo.clear()
+
+func _release_attack() -> void:
+	if _attacker == self:
+		_attacker = null
+	_combo.clear()
+
+func _brawl(distance: float) -> Vector3:
+	crouched = false
+	_has_cover = false
+	_burst = 0
+	var offset := target.global_position - global_position
+	offset.y = 0.0
+	var toward := offset.normalized()
+	_aim_yaw = atan2(-toward.x, -toward.z)
+	_aim_pitch = 0.0
+	rotation.y = _aim_yaw
+	if not is_instance_valid(_attacker) or _attacker.state == State.DEAD or not _attacker._brawling():
+		_attacker = null
+	if target.fighter.untouchable() or target.parkour.active():
+		return Vector3.ZERO
+	if not _combo.is_empty():
+		# Keep the string going unless the operator has left.
+		if distance < 2.4 and fighter.ready():
+			fighter.telegraphed(_combo.pop_front(), 1.45 if _combo.size() > 0 else 1.3)
+			if _combo.is_empty():
+				_attacker = null
+				_pause = STYLES[style].pause * randf_range(0.8, 1.3)
+		elif distance >= 2.4:
+			_release_attack()
+		return Vector3.ZERO
+	var mine := _attacker == null or _attacker == self
+	if mine and _pause <= 0.0 and distance < 1.8:
+		_attacker = self
+		_combo = (STYLES[style].combos.pick_random() as Array).duplicate()
+		return Vector3.ZERO
+	var keep := 1.3 if mine else 2.6
+	if distance > keep:
+		return toward * move_speed * 0.6
+	if not mine:
+		return toward.cross(Vector3.UP) * _circle * 1.2
+	return Vector3.ZERO
 
 func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_point: Vector3 = Vector3.ZERO) -> void:
 	if amount <= 0 or state == State.DEAD:
@@ -407,12 +493,15 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_poi
 	if health == 0:
 		_die()
 		return
-	visual.hit()
+	if not fighter.busy():
+		visual.hit()
 	alert_to(attacker_position if attacker_position != Vector3.ZERO else global_position)
 	_alert_allies()
 
 func _die() -> void:
 	state = State.DEAD
+	_release_attack()
+	fighter.reset()
 	sees_target = false
 	crouched = false
 	velocity = Vector3.ZERO

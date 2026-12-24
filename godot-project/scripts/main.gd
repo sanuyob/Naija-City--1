@@ -33,7 +33,15 @@ func _ready() -> void:
 	_spawn_enemies()
 	_spawn_recon_gear()
 	_spawn_hud()
+	_link_fighters()
 	_optimise()
+
+## Tell each fighter who it can hit.
+func _link_fighters() -> void:
+	for enemy: RaiderAI in enemies:
+		player.fighter.targets.append(enemy.fighter)
+		enemy.fighter.targets.append(player.fighter)
+		enemy.fighter.landed.connect(player.show_blow)
 
 ## Batch the scenery and apply the graphics setting.
 func _optimise() -> void:
@@ -65,6 +73,8 @@ func _setup_input() -> void:
 	_add_key("interact", KEY_F)
 	_add_key("reload", KEY_R)
 	_add_key("melee", KEY_Q)
+	_add_key("block", KEY_V)
+	_add_key("dodge", KEY_C)
 	_add_key("drone", KEY_G)
 	_add_key("drone_scan", KEY_E)
 	_add_key("holo_map", KEY_M)
@@ -788,7 +798,7 @@ func _spawn_enemy(enemy_name: String, pos: Vector3, boss: bool) -> void:
 	enemy.attack_range = 34.0 if boss else 30.0
 	enemy.attack_damage = 9 if boss else 6
 	enemy.attack_cooldown = 1.3 if boss else 1.6
-	enemy.melee_damage = 24 if boss else 14
+	enemy.style = "warlord" if boss else ["boxer", "striker", "brawler"][enemies.size() % 3]
 	enemy.cover_points = cover_points
 	# Watching the side streets: the operator gets the first move.
 	enemy.rotation.y = PI * 0.5 if pos.x < 0.0 else -PI * 0.5
@@ -810,7 +820,7 @@ func _spawn_hud() -> void:
 	car.vehicle_disabled.connect(func(): hud.show_toast("VEHICLE DISABLED - ENGINE DAMAGED", 2.0))
 	player.player_died.connect(func(): hud.show_toast("RESPAWNING...", 3.0))
 	player.hit_confirmed.connect(hud.show_hit_marker)
-	player.melee_landed.connect(func(): hud.show_toast("MELEE HIT", 0.35))
+	player.combat_call.connect(func(text: String): hud.show_toast(text, 0.7))
 
 func _on_player_health_changed(current: int, _maximum: int) -> void:
 	if current <= 30 and current > 0:

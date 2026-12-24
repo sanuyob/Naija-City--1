@@ -5,7 +5,8 @@ class_name CharacterVisual
 
 const MODEL := preload("res://assets/characters/AnimationLibrary_Godot_Standard.gltf")
 const PARKOUR_CLIPS := preload("res://assets/parkour/parkour_library.res")
-const POSES := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop", "Roll"]
+const POSES := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop", "Roll",
+	"Punch_Jab", "Punch_Cross", "Punch_Enter", "Hit_Chest", "Hit_Head", "Melee_Hook", "Melee_Knee", "Melee_Uppercut", "Hit_Knockback", "KipUp"]
 const AIM_MODIFIER := preload("res://scripts/aim_modifier.gd")
 
 ## Ground speed (m/s) each clip was authored at, used to stop foot sliding.
@@ -287,7 +288,7 @@ func _build_tree(model: Node3D) -> void:
 	_tree.set("parameters/pose_speed/scale", 0.0)
 
 func _full_name(clip: String) -> String:
-	return clip if clip == "Roll" else "parkour/" + clip
+	return "parkour/" + clip if _player.has_animation("parkour/" + clip) else clip
 
 ## Stops the animation of characters too far away to matter.
 func set_animated(on: bool) -> void:

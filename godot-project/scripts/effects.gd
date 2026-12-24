@@ -58,7 +58,7 @@ static func _synth(kind: String) -> AudioStreamWAV:
 	if _sounds.has(kind):
 		return _sounds[kind]
 	var rate := 22050
-	var seconds: float = {"shot": 0.18, "click": 0.05, "ping": 0.35, "hit": 0.07}[kind]
+	var seconds: float = {"shot": 0.18, "click": 0.05, "ping": 0.35, "hit": 0.07, "punch": 0.14, "block": 0.09}[kind]
 	var count := int(rate * seconds)
 	var data := PackedByteArray()
 	data.resize(count * 2)
@@ -74,6 +74,12 @@ static func _synth(kind: String) -> AudioStreamWAV:
 			sample = (low * 0.8 + sin(TAU * 90.0 * t) * 0.35) * pow(fade, 3.0)
 		elif kind == "ping":
 			sample = sin(TAU * (880.0 + 660.0 * t / seconds) * t) * 0.4 * fade
+		elif kind == "punch":
+			low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.18)
+			sample = (low * 0.9 + sin(TAU * (130.0 - 500.0 * t) * t) * 0.8) * pow(fade, 2.5)
+		elif kind == "block":
+			low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.6)
+			sample = (low * 0.5 + sin(TAU * 420.0 * t) * 0.3) * pow(fade, 4.0)
 		elif kind == "hit":
 			sample = sin(TAU * 1500.0 * t) * 0.35 * fade
 		else:

@@ -6,7 +6,8 @@ extends SceneTree
 
 const TARGET := "res://assets/characters/AnimationLibrary_Godot_Standard.gltf"
 const OUT := "res://assets/parkour/parkour_library.res"
-const CLIPS := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop"]
+const CLIPS := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop",
+	"Melee_Hook", "Melee_Knee", "Melee_Uppercut", "Hit_Knockback", "KipUp"]
 const FPS := 30.0
 
 func source_name(bone: String) -> String:
