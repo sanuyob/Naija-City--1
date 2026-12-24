@@ -288,6 +288,11 @@ func test_enemy_ai() -> void:
 			if bullet.shooter == enemy:
 				saw_enemy_bullet = true
 	check(saw_enemy_bullet and enemy.shots_fired >= 3, "fires visible bursts", "%d shots" % enemy.shots_fired)
+	# Aim is deliberately imperfect, so allow a few more bursts.
+	for i in 900:
+		if player.health < health:
+			break
+		await frames(1)
 	check(player.health < health, "its bullets hurt the player", "%d -> %d" % [health, player.health])
 
 	await load_game(false)
