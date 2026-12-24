@@ -10,6 +10,7 @@ on:
       - '!build-inputs/alimosho_two_storey_compound_01.blend'
       - '!build-inputs/Alimosho_Compound_v10.glb.gz'
       - '!build-inputs/pbr_materials.tar.gz'
+      - '!build-inputs/Alimosho_Compound_v10_Optimized.glb.gz'
       - '!godot-project/assets/blender/alimosho_courtyard_house_01.glb'
   workflow_dispatch:
 
@@ -122,23 +123,23 @@ jobs:
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
-      - name: Fetch and persist approved Alimosho v10 compound
+      - name: Fetch and persist optimized Alimosho v10 compound
         shell: bash
         run: |
           set -euo pipefail
           MODEL="godot-project/assets/blender/Alimosho_Compound_v10.glb"
-          ARCHIVE="build-inputs/Alimosho_Compound_v10.glb.gz"
+          ARCHIVE="build-inputs/Alimosho_Compound_v10_Optimized.glb.gz"
           if [[ ! -s "$ARCHIVE" ]]; then
             mkdir -p build-inputs
             curl -fL --retry 3 --retry-delay 2 \
-              'https://klnzf-2605-6440-2004-184-925a-8ff-fe0d-25cf.free.pinggy.net/Alimosho_Compound_v10.glb.gz' \
+              'https://klnzf-2605-6440-2004-184-925a-8ff-fe0d-25cf.free.pinggy.net/Alimosho_Compound_v10_Optimized.glb.gz' \
               -o "$ARCHIVE"
             test -s "$ARCHIVE"
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add "$ARCHIVE"
             if ! git diff --cached --quiet; then
-              git commit -m "Store Alimosho v10 source model for reproducible builds"
+              git commit -m "Store optimized Alimosho v10 compound for mobile batching"
               git push origin "HEAD:${GITHUB_REF_NAME}"
             fi
           fi

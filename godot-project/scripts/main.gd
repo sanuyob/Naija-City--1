@@ -45,7 +45,7 @@ func _link_fighters() -> void:
 
 ## Batch the scenery and apply the graphics setting.
 func _optimise() -> void:
-	Batcher.merge(self, [player, car] + enemies + [drone, holo_map, hud], 72.0)
+	Batcher.merge(self, [player, car] + enemies + [drone, holo_map, hud], 128.0)
 	var wheels := car.find_children("*", "VehicleWheel3D", true, false)
 	Batcher.merge(car, wheels)
 	Quality.load_choice()
