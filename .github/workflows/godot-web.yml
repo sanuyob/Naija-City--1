@@ -66,15 +66,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --retry-delay 2 \
-            'https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=export_templates.tpz' \
-            -o /tmp/godot-export-templates.tpz
-          mkdir -p /tmp/godot-templates
-          unzip -q /tmp/godot-export-templates.tpz -d /tmp/godot-templates
-          DEST="$HOME/.local/share/godot/export_templates/4.8.stable"
-          mkdir -p "$DEST"
-          cp /tmp/godot-templates/templates/web_nothreads_release.zip "$DEST/"
-          cp /tmp/godot-templates/templates/version.txt "$DEST/"
+          python3 build-inputs/fetch_godot_web_template.py
 
       - name: Fetch CC0 character rig and animations
         run: bash build-inputs/fetch_character_assets.sh
