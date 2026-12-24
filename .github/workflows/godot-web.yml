@@ -113,6 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           MODEL="godot-project/assets/blender/Alimosho_Compound_v10.glb"
+          MODEL_INPUT="$RUNNER_TEMP/Alimosho_Compound_v10_Source.glb"
           ARCHIVE="build-inputs/Alimosho_Compound_v10_Optimized.glb.gz"
           if [[ ! -s "$ARCHIVE" ]]; then
             mkdir -p build-inputs
@@ -128,9 +129,15 @@ jobs:
               git push origin "HEAD:${GITHUB_REF_NAME}"
             fi
           fi
+          if ! command -v blender >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y blender
+          fi
           mkdir -p godot-project/assets/blender
-          gzip -dc "$ARCHIVE" > "$MODEL"
+          gzip -dc "$ARCHIVE" > "$MODEL_INPUT"
+          blender -b --python build-inputs/optimize_alimosho_web.py -- "$MODEL_INPUT" "$MODEL"
           test -s "$MODEL"
+          ls -lh "$MODEL"
 
       - name: Import resources and validate project
         shell: bash
@@ -139,6 +146,7 @@ jobs:
           test -s godot-project/assets/blender/alimosho_courtyard_house_01.glb
           test -s godot-project/assets/models/Naija_Operator.glb
           test -s godot-project/assets/models/Naija_Raider.glb
+          test -s godot-project/assets/navigation/urban_district_navigation.tres
           "$GODOT" --headless --editor --path godot-project --quit
 
       - name: Run gameplay tests
@@ -166,3 +174,4 @@ jobs:
           publish_dir: godot-project/export
           force_orphan: true
           commit_message: "Publish Godot 4.8 Web build from ${{ github.sha }}"
+[exit status 0]
