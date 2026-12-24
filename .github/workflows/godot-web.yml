@@ -174,4 +174,3 @@ jobs:
           publish_dir: godot-project/export
           force_orphan: true
           commit_message: "Publish Godot 4.8 Web build from ${{ github.sha }}"
-[exit status 0]

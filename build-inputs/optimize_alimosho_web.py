@@ -107,4 +107,3 @@ print('  output_triangles:', tri_total)
 print('  output_bytes:', os.path.getsize(dst))
 for name, before, after in sorted(changed, key=lambda x: x[1], reverse=True)[:12]:
     print(f'  simplified {name}: {before:,} -> {after:,} triangles')
-[exit status 0]

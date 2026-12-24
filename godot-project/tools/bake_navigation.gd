@@ -32,4 +32,3 @@ func _bake() -> void:
 		return
 	print("Saved cached district navigation mesh: %d polygons" % mesh.get_polygon_count())
 	quit(0)
-[exit status 0]
