@@ -16,3 +16,6 @@ Original generated assets:
 - All generated project meshes were created for Urban Strike using MeshEditor and refined in Blender 5.3.
 
 The CC0 ambientCG maps are the only external surface texture set used in this Godot project. The generated GLB geometry and gameplay scripts are project assets.
+
+Character rig and animation clips: Universal Animation Library (Standard) by Quaternius,
+CC0 1.0. https://quaternius.com/packs/universalanimationlibrary.html

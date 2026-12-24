@@ -1,263 +1,421 @@
 extends CharacterBody3D
 class_name RaiderAI
+## Raider brain: patrol -> investigate -> combat (cover, peek, flank) -> search.
+## It only knows where the player is when it has seen or heard something.
 
-@export var is_boss: bool = false
-@export var maximum_health: int = 95
-@export var move_speed: float = 3.1
-@export var attack_range: float = 26.0
-@export var attack_damage: int = 7
-@export var attack_cooldown: float = 1.75
-@export var melee_damage: int = 12
+enum State { PATROL, INVESTIGATE, COMBAT, SEARCH, DEAD }
 
-var health: int
+const SIGHT_RANGE := 30.0
+const HALF_FOV := deg_to_rad(65.0)
+const BULLET_SPEED := 48.0
+
+@export var is_boss := false
+@export var maximum_health := 100
+@export var move_speed := 4.2
+@export var attack_range := 30.0
+@export var attack_damage := 7
+@export var attack_cooldown := 1.5
+@export var melee_damage := 14
+
+var health := 100
 var target: UrbanPlayer
-var _shot_timer: float = 0.7
-var _burst_gap: float = 0.0
-var _burst_remaining: int = 0
-var _melee_timer: float = 0.4
-var _melee_windup: float = 0.0
-var _pending_kick: bool = false
-var _combo_step: int = 0
-var _phase: float = 0.0
-var _stagger_timer: float = 0.0
-var _dodge_timer: float = 1.5
-var _dodge_direction: float = 1.0
-var _flank_timer: float = 0.0
-var _flank_sign: float = 1.0
-var _visual: Node3D
-var _anim_player: AnimationPlayer
-var _last_animation: String = ""
-var _muzzle_light: OmniLight3D
-var _flash_timer: float = 0.0
-var _dead: bool = false
+var state := State.PATROL
+var cover_points: Array = []
+var sees_target := false
+var awareness := 0.0
+var last_known := Vector3.ZERO
+var visual: CharacterVisual
+var shots_fired := 0
+var crouched := false
+## Seconds left during which the drone keeps this raider outlined.
+var tagged_time := 0.0
+
+var _home := Vector3.ZERO
+var _destination := Vector3.ZERO
+var _path := PackedVector3Array()
+var _path_index := 0
+var _repath := 0.0
+var _think := 0.0
+var _wait := 0.0
+var _burst := 0
+var _burst_gap := 0.0
+var _cooldown := 0.6
+var _rounds := 12
+var _reload := 0.0
+var _cover_time := 0.0
+var _has_cover := false
+var _lost_time := 0.0
+var _blind := true
+var _search_left := 0
+var _melee_timer := 0.0
+var _aim_yaw := 0.0
+var _aim_pitch := 0.0
+var _collision: CollisionShape3D
+var _capsule: CapsuleShape3D
+var _height := 1.82
 
 func _ready() -> void:
 	add_to_group("enemies")
+	collision_layer = Projectile.ENEMY
+	collision_mask = Projectile.WORLD | Projectile.PLAYER | Projectile.ENEMY | Projectile.CAR
+	floor_snap_length = 0.35
 	health = maximum_health
-	_phase = randf_range(0.0, TAU)
-	_flank_sign = -1.0 if randf() < 0.5 else 1.0
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.40 if not is_boss else 0.47
-	shape.height = 1.96 if not is_boss else 2.18
-	var collision := CollisionShape3D.new()
-	collision.shape = shape
-	collision.position.y = shape.height * 0.5
-	add_child(collision)
-	_build_character()
-	_build_weapon_flash()
-	_play_animation("Combat Idle", 0.0)
+	_home = global_position
+	_destination = _home
+	_height = 2.05 if is_boss else 1.82
+	_capsule = CapsuleShape3D.new()
+	_capsule.radius = 0.42 if is_boss else 0.36
+	_capsule.height = _height
+	_collision = CollisionShape3D.new()
+	_collision.shape = _capsule
+	_collision.position.y = _height * 0.5
+	add_child(_collision)
+	visual = CharacterVisual.new("warlord" if is_boss else "raider")
+	if is_boss:
+		visual.scale = Vector3.ONE * 1.13
+	add_child(visual)
+	_think = randf_range(0.0, 0.15)
+	_aim_yaw = rotation.y
+	_wait = randf_range(3.0, 6.0)
 
-func _build_character() -> void:
-	var scene_path := "res://assets/models/Naija_Raider.glb"
-	var packed := load(scene_path) as PackedScene
-	if packed == null:
-		push_error("Naija_Raider.glb failed to load")
+func chest_position() -> Vector3:
+	return global_position + Vector3.UP * (0.8 if crouched else _height * 0.66)
+
+func _eye_position() -> Vector3:
+	return global_position + Vector3.UP * (1.0 if crouched else _height * 0.9)
+
+func state_name() -> String:
+	return State.keys()[state]
+
+# ------------------------------------------------------------------- senses
+
+func _line_clear(from: Vector3, to: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, Projectile.WORLD | Projectile.CAR)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+func _can_see_target() -> bool:
+	if not is_instance_valid(target) or not target.is_alive:
+		return false
+	var offset := target.global_position - global_position
+	var distance := offset.length()
+	if distance > SIGHT_RANGE:
+		return false
+	var facing := -global_transform.basis.z
+	var alert := state == State.COMBAT
+	if not alert and distance > 3.5 and facing.angle_to(Vector3(offset.x, 0.0, offset.z)) > HALF_FOV:
+		return false
+	var eye := global_position + Vector3.UP * _height * 0.9
+	return _line_clear(eye, target.global_position + Vector3.UP * 1.5) or _line_clear(eye, target.global_position + Vector3.UP * 0.9)
+
+func hear_noise(at: Vector3, radius: float) -> void:
+	if state == State.DEAD or state == State.COMBAT:
 		return
-	_visual = packed.instantiate() as Node3D
-	_visual.name = "Warlord_Rigged_Model" if is_boss else "Raider_Rigged_Model"
-	_visual.scale = Vector3.ONE * (1.12 if is_boss else 1.0)
-	add_child(_visual)
-	_anim_player = _find_animation_player(_visual)
+	if global_position.distance_to(at) <= radius:
+		_investigate(at)
 
-func _find_animation_player(root: Node) -> AnimationPlayer:
-	if root is AnimationPlayer:
-		return root as AnimationPlayer
-	for child in root.get_children():
-		var found := _find_animation_player(child)
-		if found != null:
-			return found
-	return null
-
-func _play_animation(animation_name: String, blend: float = 0.18) -> void:
-	if _anim_player == null or not _anim_player.has_animation(animation_name):
+func forget_target() -> void:
+	if state == State.DEAD:
 		return
-	if _last_animation == animation_name and _anim_player.is_playing():
-		return
-	_last_animation = animation_name
-	_anim_player.play(animation_name, blend)
+	state = State.PATROL
+	awareness = 0.0
+	sees_target = false
+	_has_cover = false
+	crouched = false
+	_go_to(_home)
 
-func _build_weapon_flash() -> void:
-	_muzzle_light = OmniLight3D.new()
-	_muzzle_light.name = "Raider_Muzzle_Flash"
-	_muzzle_light.position = Vector3(0.18, 1.38, -0.85)
-	_muzzle_light.light_color = Color(1.0, 0.42, 0.12)
-	_muzzle_light.light_energy = 2.3
-	_muzzle_light.omni_range = 3.6
-	_muzzle_light.visible = false
-	add_child(_muzzle_light)
+func _investigate(at: Vector3) -> void:
+	state = State.INVESTIGATE
+	last_known = at
+	_wait = 0.0
+	_go_to(at)
+
+func alert_to(at: Vector3) -> void:
+	if state == State.DEAD:
+		return
+	last_known = at
+	_lost_time = 0.0
+	if state != State.COMBAT:
+		state = State.COMBAT
+		awareness = 1.0
+		_cooldown = randf_range(0.35, 0.7)
+		_cover_time = 0.0
+
+func _alert_allies() -> void:
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var ally := node as RaiderAI
+		if ally != self and ally.state != State.COMBAT and ally.global_position.distance_to(global_position) < 24.0:
+			ally._investigate(last_known)
+
+# --------------------------------------------------------------- navigation
+
+func _go_to(point: Vector3) -> void:
+	_destination = point
+	_repath = 0.0
+
+func _path_velocity(speed: float, delta: float) -> Vector3:
+	_repath -= delta
+	if _repath <= 0.0:
+		_repath = 0.6
+		var map := get_world_3d().navigation_map
+		_path = NavigationServer3D.map_get_path(map, global_position, _destination, true)
+		_path_index = 0
+	while _path_index < _path.size():
+		var step := _path[_path_index] - global_position
+		step.y = 0.0
+		if step.length() > 0.45:
+			return step.normalized() * speed
+		_path_index += 1
+	return Vector3.ZERO
+
+func _arrived() -> bool:
+	var offset := _destination - global_position
+	offset.y = 0.0
+	return offset.length() < 0.8 or (_path.size() > 0 and _path_index >= _path.size())
+
+## Somewhere close that puts an obstacle between this raider and the player.
+func _find_cover() -> Variant:
+	var best: Variant = null
+	var best_score := 1e9
+	for obstacle in cover_points:
+		var away: Vector3 = obstacle - last_known
+		away.y = 0.0
+		var spot: Vector3 = obstacle + away.normalized() * 1.25
+		var walk := global_position.distance_to(spot)
+		var range_to_player := spot.distance_to(last_known)
+		if walk > 14.0 or range_to_player < 6.0 or range_to_player > attack_range:
+			continue
+		if _line_clear(spot + Vector3.UP * 0.55, last_known + Vector3.UP * 1.4):
+			continue
+		var taken := false
+		for node in get_tree().get_nodes_in_group("enemies"):
+			if node != self and (node as RaiderAI)._destination.distance_to(spot) < 1.2:
+				taken = true
+		var score := walk + absf(range_to_player - 14.0) * 0.4
+		if not taken and score < best_score:
+			best_score = score
+			best = spot
+	return best
+
+# -------------------------------------------------------------------- brain
 
 func _physics_process(delta: float) -> void:
-	if _dead or not is_instance_valid(target):
+	if state == State.DEAD:
 		return
-	_shot_timer = maxf(0.0, _shot_timer - delta)
+	tagged_time = maxf(0.0, tagged_time - delta)
+	_cooldown = maxf(0.0, _cooldown - delta)
 	_burst_gap = maxf(0.0, _burst_gap - delta)
 	_melee_timer = maxf(0.0, _melee_timer - delta)
-	_melee_windup = maxf(0.0, _melee_windup - delta)
-	_dodge_timer -= delta
-	_flank_timer -= delta
-	_stagger_timer = maxf(0.0, _stagger_timer - delta)
-	if _flash_timer > 0.0:
-		_flash_timer -= delta
-		if _flash_timer <= 0.0:
-			_muzzle_light.visible = false
+	_think -= delta
+	if _reload > 0.0:
+		_reload -= delta
+		if _reload <= 0.0:
+			_rounds = 12
+	if _think <= 0.0:
+		_think = 0.15
+		_sense(0.15)
 
-	var offset: Vector3 = target.global_position - global_position
-	offset.y = 0.0
-	var distance := offset.length()
-	if distance < 0.01:
-		return
-	var direction := offset / distance
-	look_at(global_position + direction, Vector3.UP)
-	var enraged := is_boss and health <= int(maximum_health * 0.38)
-	var current_speed := move_speed * (1.24 if enraged else 1.0)
+	var wanted := Vector3.ZERO
+	var aiming := false
+	match state:
+		State.PATROL:
+			if _wait > 0.0:
+				_wait -= delta
+				if _wait <= 0.0:
+					_go_to(_home + Vector3(randf_range(-4.0, 4.0), 0.0, randf_range(-6.0, 6.0)))
+			else:
+				wanted = _path_velocity(1.4, delta)
+				if _arrived():
+					_wait = randf_range(1.5, 3.5)
+		State.INVESTIGATE:
+			wanted = _path_velocity(move_speed * 0.65, delta)
+			aiming = true
+			if _arrived():
+				state = State.SEARCH
+				_search_left = 3
+				_wait = 1.0
+		State.SEARCH:
+			aiming = true
+			if _wait > 0.0:
+				_wait -= delta
+				_aim_yaw += delta * 1.6
+				if _wait <= 0.0:
+					_search_left -= 1
+					if _search_left <= 0:
+						forget_target()
+					else:
+						_go_to(last_known + Vector3(randf_range(-7.0, 7.0), 0.0, randf_range(-7.0, 7.0)))
+			else:
+				wanted = _path_velocity(1.8, delta)
+				if _arrived():
+					_wait = 1.4
+		State.COMBAT:
+			wanted = _fight(delta)
+			aiming = _reload <= 0.0 and not (crouched and _cooldown > 0.35)
 
-	# Evade when the player is firing, then switch flank side so enemies do not
-	# all march down the same straight line.
-	if _dodge_timer <= 0.0 and distance < 20.0 and distance > 3.3:
-		_dodge_timer = randf_range(2.5, 4.4) if not is_boss else randf_range(1.8, 3.0)
-		_flank_sign = -_flank_sign
-		_flank_timer = randf_range(0.55, 0.9)
-		var lateral := Vector3(-direction.z, 0.0, direction.x) * _flank_sign
-		velocity += (lateral * 4.2 + -direction * 0.9) * (1.22 if is_boss else 1.0)
-	if _flank_timer <= 0.0 and randf() < 0.012:
-		_flank_sign = -_flank_sign
-		_flank_timer = 0.6
-
-	if _stagger_timer > 0.0 or _melee_windup > 0.0:
-		velocity.x = move_toward(velocity.x, 0.0, 7.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 7.0 * delta)
-	else:
-		var lateral := Vector3(-direction.z, 0.0, direction.x) * _flank_sign
-		var orbit := sin(_phase + Time.get_ticks_msec() * 0.0014) * 0.28
-		var desired := Vector3.ZERO
-		if distance > 16.0:
-			desired = direction * (1.0 + (0.3 if is_boss else 0.0)) + lateral * orbit
-		elif distance > 7.5:
-			desired = direction * 0.32 + lateral * (0.84 + orbit)
-		elif distance > 3.0:
-			desired = lateral * 0.90 - direction * 0.12
-		else:
-			desired = -direction * 0.64 + lateral * 0.22
-		if desired.length_squared() > 0.01:
-			desired = desired.normalized()
-		velocity.x = move_toward(velocity.x, desired.x * current_speed, 12.0 * delta)
-		velocity.z = move_toward(velocity.z, desired.z * current_speed, 12.0 * delta)
-
-	if not is_on_floor():
-		velocity.y -= 18.0 * delta
-	else:
-		velocity.y = -0.2
+	if wanted.length() > 0.1 and state != State.SEARCH and not (state == State.COMBAT and sees_target):
+		_aim_yaw = atan2(-wanted.x, -wanted.z)
+		_aim_pitch = 0.0
+	if state == State.PATROL and wanted.length() < 0.1:
+		_aim_yaw = rotation.y
+	var planar := Vector2(velocity.x, velocity.z).move_toward(Vector2(wanted.x, wanted.z), 12.0 * delta)
+	velocity.x = planar.x
+	velocity.z = planar.y
+	velocity.y = -0.5 if is_on_floor() else velocity.y - 18.0 * delta
 	move_and_slide()
+	_set_height(crouched)
+	visual.animate_motion(self, velocity, _aim_yaw, _aim_pitch, aiming, crouched, true, delta)
 
-	if distance <= 2.65:
-		_start_melee_attack()
-	elif distance <= attack_range and _shot_timer <= 0.0:
-		_start_burst(enraged)
-	if _burst_remaining > 0 and _burst_gap <= 0.0 and distance <= attack_range:
-		_fire_burst_round()
+func _set_height(low: bool) -> void:
+	var height := _height * (0.66 if low else 1.0)
+	if not is_equal_approx(_capsule.height, height):
+		_capsule.height = height
+		_collision.position.y = height * 0.5
 
-	if _stagger_timer > 0.0 or _melee_windup > 0.0:
-		return
-	if distance > 16.0:
-		_play_animation("Sprint" if distance > 23.0 else "Run")
-	elif distance > 7.5:
-		_play_animation("Run", 0.12)
-	elif distance <= 2.65 and _melee_timer > 0.5:
-		_play_animation("Combat Idle")
+func _sense(step: float) -> void:
+	sees_target = _can_see_target()
+	if sees_target:
+		var distance := global_position.distance_to(target.global_position)
+		if state == State.COMBAT:
+			awareness = 1.0
+		else:
+			# Nearby figures are noticed quickly, distant ones take a moment.
+			awareness = minf(1.0, awareness + step * clampf(2.6 - distance / 16.0, 0.5, 2.5))
+		if awareness >= 1.0:
+			var was_fighting := state == State.COMBAT
+			alert_to(target.global_position)
+			if not was_fighting:
+				_alert_allies()
 	else:
-		_play_animation("Combat Idle")
+		awareness = maxf(0.0, awareness - step * 0.4)
 
-func _start_burst(enraged: bool) -> void:
-	_shot_timer = (1.10 if enraged else attack_cooldown) if is_boss else attack_cooldown
-	_burst_remaining = 4 if is_boss and enraged else (3 if is_boss else 2)
-	_burst_gap = 0.0
+func _face_target() -> void:
+	var offset := last_known + Vector3.UP * 1.1 - _eye_position()
+	_aim_yaw = atan2(-offset.x, -offset.z)
+	_aim_pitch = atan2(offset.y, Vector2(offset.x, offset.z).length())
 
-func _fire_burst_round() -> void:
-	_burst_remaining -= 1
-	_burst_gap = 0.13 if not is_boss else 0.105
-	_muzzle_light.visible = true
-	_flash_timer = 0.055
-	var start := _muzzle_position()
-	var finish: Vector3 = target.global_position + Vector3.UP * 1.1
-	# Small range-dependent weapon spread keeps the volley threatening but dodgeable.
-	var spread := clampf((start.distance_to(finish) / maxf(attack_range, 1.0)) * 0.42, 0.06, 0.30)
-	finish += Vector3(randf_range(-spread, spread), randf_range(-spread * 0.5, spread * 0.5), randf_range(-spread, spread))
-	var query := PhysicsRayQueryParameters3D.create(start, finish)
-	query.exclude = [get_rid()]
-	query.collision_mask = 0xFFFFFFFF
-	var result := get_world_3d().direct_space_state.intersect_ray(query)
-	var end_point: Vector3 = result.get("position", finish)
-	_spawn_tracer(start, end_point)
-	if not result.is_empty() and result.get("collider") == target:
-		target.take_damage(attack_damage + (4 if is_boss and health < maximum_health * 0.38 else 0), global_position)
+func _fight(delta: float) -> Vector3:
+	if not is_instance_valid(target) or not target.is_alive:
+		forget_target()
+		return Vector3.ZERO
+	if sees_target:
+		# A fresh sighting makes the old plan stale: decide again straight away.
+		if _blind:
+			_cover_time = minf(_cover_time, 0.2)
+			_blind = false
+		last_known = target.global_position
+		_lost_time = 0.0
+		_face_target()
+	else:
+		_lost_time += delta
+		if _lost_time > 0.8:
+			_blind = true
+	# Cover hides the player from a crouched raider; that is not "losing" them.
+	if _lost_time > (5.0 if _has_cover else 2.2):
+		crouched = false
+		_has_cover = false
+		_investigate(last_known)
+		return Vector3.ZERO
 
-func _start_melee_attack() -> void:
-	if _melee_timer > 0.0 or _melee_windup > 0.0:
+	var distance := global_position.distance_to(target.global_position)
+	if distance < 1.9 and sees_target:
+		crouched = false
+		_melee()
+		return Vector3.ZERO
+
+	_cover_time -= delta
+	if _cover_time <= 0.0:
+		_cover_time = randf_range(5.0, 8.0)
+		var spot: Variant = null if is_boss else _find_cover()
+		_has_cover = spot != null
+		crouched = false
+		if _has_cover:
+			_go_to(spot)
+		elif distance > 13.0 or not sees_target:
+			_go_to(last_known + (global_position - last_known).normalized() * (8.0 if is_boss else 11.0))
+		else:
+			var side := (last_known - global_position).cross(Vector3.UP).normalized()
+			_go_to(global_position + side * (4.0 if randf() < 0.5 else -4.0))
+
+	var moving := not _arrived()
+	# In the open and already close: stand and shoot rather than charge.
+	if sees_target and not _has_cover and distance < 9.0 and last_known.distance_to(_destination) < distance:
+		moving = false
+	var wanted := _path_velocity(move_speed, delta) if moving else Vector3.ZERO
+	if _has_cover and not moving:
+		# Duck while waiting or reloading, stand up to shoot.
+		crouched = _burst <= 0 and (_cooldown > 0.25 or _reload > 0.0)
+	else:
+		crouched = false
+	if not sees_target and not moving and not crouched:
+		_face_target()
+
+	if _reload <= 0.0 and not crouched and distance <= attack_range and _facing_target():
+		if _burst <= 0 and _cooldown <= 0.0 and sees_target:
+			_burst = 5 if is_boss else 3
+			_burst_gap = 0.18
+		if _burst > 0 and _burst_gap <= 0.0:
+			_fire_round()
+	return wanted
+
+func _facing_target() -> bool:
+	return absf(wrapf(_aim_yaw - rotation.y, -PI, PI)) < 1.5
+
+func _fire_round() -> void:
+	_burst -= 1
+	_burst_gap = 0.14
+	_rounds -= 1
+	shots_fired += 1
+	if _burst <= 0:
+		_cooldown = attack_cooldown * randf_range(0.8, 1.3)
+	if _rounds <= 0:
+		_burst = 0
+		_reload = 2.0
+		visual.reload()
+	var muzzle := visual.muzzle.global_position
+	var chest := chest_position()
+	if not _line_clear(chest, muzzle):
+		muzzle = chest
+	# A running player is harder to hit, and so is a distant one.
+	var error := 0.25 + muzzle.distance_to(target.global_position) * 0.018 + Vector2(target.velocity.x, target.velocity.z).length() * 0.09
+	var aim := last_known + Vector3.UP * 1.15 + Vector3(randf_range(-error, error), randf_range(-error, error) * 0.6, randf_range(-error, error))
+	Projectile.fire(get_parent(), muzzle, aim - muzzle, BULLET_SPEED, attack_damage, Projectile.WORLD | Projectile.PLAYER | Projectile.CAR, self, Color(1.0, 0.28, 0.12))
+	visual.shoot()
+	Effects.muzzle_flash(visual.muzzle, Color(1.0, 0.4, 0.15))
+	Effects.sound(get_parent(), "shot", muzzle, -9.0)
+
+func _melee() -> void:
+	if _melee_timer > 0.0:
 		return
-	_combo_step = (_combo_step + 1) % 3
-	_pending_kick = _combo_step == 2 or (is_boss and randf() < 0.36)
-	_melee_windup = 0.30 if not is_boss else 0.38
-	_melee_timer = 0.78 if not is_boss else 0.92
-	_play_animation("Front Kick" if _pending_kick else "Cross Punch", 0.07)
-	get_tree().create_timer(_melee_windup).timeout.connect(_resolve_melee_attack)
+	_melee_timer = 1.2
+	visual.melee()
+	get_tree().create_timer(0.3, false).timeout.connect(_resolve_melee)
 
-func _resolve_melee_attack() -> void:
-	if _dead or not is_instance_valid(target) or target.health <= 0:
+func _resolve_melee() -> void:
+	if state == State.DEAD or not is_instance_valid(target):
 		return
-	var delta_pos: Vector3 = target.global_position - global_position
-	delta_pos.y = 0.0
-	if delta_pos.length() > 2.9:
+	if global_position.distance_to(target.global_position) < 2.3:
+		target.take_damage(melee_damage, global_position)
+
+func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_point: Vector3 = Vector3.ZERO) -> void:
+	if amount <= 0 or state == State.DEAD:
 		return
-	var forward := -global_transform.basis.z.normalized()
-	if delta_pos.length_squared() > 0.001 and forward.dot(delta_pos.normalized()) < 0.08:
-		return
-	var damage := melee_damage + (13 if _pending_kick else 0)
-	if is_boss:
-		damage = melee_damage + (15 if _pending_kick else 7) + (8 if health < maximum_health * 0.38 else 0)
-	target.take_damage(damage, global_position)
-
-func _muzzle_position() -> Vector3:
-	return global_position + Vector3.UP * (1.36 if is_boss else 1.25) + global_transform.basis.x * 0.18 - global_transform.basis.z * 0.55
-
-func _spawn_tracer(start: Vector3, finish: Vector3) -> void:
-	var mesh := ImmediateMesh.new()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.no_depth_test = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(1.0, 0.30, 0.11, 0.70)
-	material.emission_enabled = true
-	material.emission = Color(1.0, 0.2, 0.06)
-	material.emission_energy_multiplier = 1.8
-	mesh.surface_begin(Mesh.PRIMITIVE_LINES, material)
-	mesh.surface_add_vertex(to_local(start))
-	mesh.surface_add_vertex(to_local(finish))
-	mesh.surface_end()
-	var tracer := MeshInstance3D.new()
-	tracer.name = "Raider_Bullet_Tracer"
-	tracer.mesh = mesh
-	add_child(tracer)
-	get_tree().create_timer(0.08).timeout.connect(func(): if is_instance_valid(tracer): tracer.queue_free())
-
-func apply_knockback(impulse: Vector3) -> void:
-	velocity += impulse
-	_stagger_timer = 0.36 if not is_boss else 0.24
-	_dodge_timer = minf(_dodge_timer, 0.35)
-
-func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void:
-	if amount <= 0 or health <= 0 or _dead:
-		return
+	if hit_point != Vector3.ZERO and hit_point.y > global_position.y + _capsule.height - 0.34:
+		amount *= 2
 	health = maxi(0, health - amount)
-	if health <= 0:
-		_dead = true
-		_play_animation("Hit React", 0.05)
-		set_physics_process(false)
-		get_tree().create_timer(0.22).timeout.connect(func(): if is_instance_valid(self): queue_free())
+	if health == 0:
+		_die()
 		return
-	if attacker_position != Vector3.ZERO:
-		var knock_dir := global_position - attacker_position
-		knock_dir.y = 0.0
-		if knock_dir.length_squared() > 0.001:
-			velocity += knock_dir.normalized() * (2.5 if not is_boss else 1.6)
-	_stagger_timer = 0.29
-	_play_animation("Hit React", 0.04)
+	visual.hit()
+	alert_to(attacker_position if attacker_position != Vector3.ZERO else global_position)
+	_alert_allies()
+
+func _die() -> void:
+	state = State.DEAD
+	sees_target = false
+	crouched = false
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	_collision.set_deferred("disabled", true)
+	visual.die()
+	get_tree().create_timer(9.0, false).timeout.connect(queue_free)

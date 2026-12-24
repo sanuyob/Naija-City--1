@@ -57,9 +57,10 @@ func set_controls(throttle: float, steering_value: float, braking: bool) -> void
 		brake = 18.0
 		steering = 0.0
 		return
-	engine_force = throttle_input * maximum_engine_force
+	# The bodywork faces -Z, while positive engine force drives toward +Z.
+	engine_force = -throttle_input * maximum_engine_force
 	brake = maximum_brake if brake_input else (1.2 if absf(throttle_input) < 0.04 else 0.0)
-	steering = steering_input * maximum_steering
+	steering = -steering_input * maximum_steering
 
 func _physics_process(_delta: float) -> void:
 	_speed_before_impact = linear_velocity.length()

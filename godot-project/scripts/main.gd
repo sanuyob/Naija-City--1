@@ -10,6 +10,10 @@ var player: UrbanPlayer
 var car: UrbanCoupe
 var hud: UrbanHUD
 var enemies: Array[RaiderAI] = []
+var drone: ReconDrone
+var holo_map: HoloMap
+var cover_points: Array = []
+var navigation_region: NavigationRegion3D
 var _materials: Dictionary = {}
 
 func _ready() -> void:
@@ -22,9 +26,11 @@ func _ready() -> void:
 	_spawn_alimosho_houses()
 	_build_street_props()
 	_build_combat_cover()
+	_bake_navigation()
 	_spawn_player()
 	_spawn_car()
 	_spawn_enemies()
+	_spawn_recon_gear()
 	_spawn_hud()
 
 func _setup_input() -> void:
@@ -40,23 +46,20 @@ func _setup_input() -> void:
 	_add_key("interact", KEY_F)
 	_add_key("reload", KEY_R)
 	_add_key("melee", KEY_Q)
-	_add_mouse_action("fire", MOUSE_BUTTON_LEFT)
-	InputMap.add_action("brake")
+	_add_key("drone", KEY_G)
+	_add_key("drone_scan", KEY_E)
+	_add_key("holo_map", KEY_M)
 	_add_key("brake", KEY_SPACE)
 
 func _add_key(action_name: String, key_code: Key) -> void:
 	if not InputMap.has_action(action_name):
 		InputMap.add_action(action_name)
+	for existing in InputMap.action_get_events(action_name):
+		if existing is InputEventKey and existing.keycode == key_code:
+			return
 	var event := InputEventKey.new()
 	event.keycode = key_code
 	event.physical_keycode = key_code
-	InputMap.action_add_event(action_name, event)
-
-func _add_mouse_action(action_name: String, button_index: MouseButton) -> void:
-	if not InputMap.has_action(action_name):
-		InputMap.add_action(action_name)
-	var event := InputEventMouseButton.new()
-	event.button_index = button_index
 	InputMap.action_add_event(action_name, event)
 
 func _setup_world_environment() -> void:
@@ -78,7 +81,7 @@ func _setup_world_environment() -> void:
 	environment.ambient_light_sky_contribution = 0.72
 	environment.ambient_light_energy = 0.8
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.12
+	environment.tonemap_exposure = 0.92
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.62, 0.69, 0.7)
 	environment.fog_density = 0.0018
@@ -91,7 +94,7 @@ func _setup_world_environment() -> void:
 	sun.name = "Late_Afternoon_Sun"
 	sun.rotation_degrees = Vector3(-43, -31, 0)
 	sun.light_color = Color(1.0, 0.84, 0.67)
-	sun.light_energy = 1.55
+	sun.light_energy = 1.3
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 95.0
 	add_child(sun)
@@ -109,6 +112,13 @@ func _load_materials() -> void:
 	_materials["concrete"] = _pbr("Concrete036", "Concrete036_1K-JPG", Vector3(3, 5, 1), 0.0, 0.9)
 	_materials["facade"] = _pbr("Facade021A", "Facade021A_1K-JPG", Vector3(2, 3, 1), 0.05, 0.66)
 	_materials["brick"] = _pbr("Bricks061", "Bricks061_1K-JPG", Vector3(3, 3, 1), 0.0, 0.86)
+	# World-space mapping keeps the ground from stretching along long slabs.
+	for key in ["road", "concrete"]:
+		_materials[key].uv1_triplanar = true
+		_materials[key].uv1_world_triplanar = true
+		_materials[key].uv1_scale = Vector3.ONE * 0.22
+	# The raw concrete map washes out in full sun.
+	_materials["concrete"].albedo_color = Color(0.62, 0.61, 0.59)
 	_materials["glass"] = _mat(Color(0.1, 0.24, 0.29), 0.42, 0.2)
 	_materials["dark_metal"] = _mat(Color(0.045, 0.06, 0.065), 0.68, 0.36)
 	_materials["aged_metal"] = _mat(Color(0.13, 0.25, 0.22), 0.42, 0.4)
@@ -217,8 +227,10 @@ func _build_district_ground() -> void:
 	_static_box(self, "Warehouse_Access_Road", Vector3(0, -0.03, -31), Vector3(116, 0.13, 9), _materials["road"])
 	_static_box(self, "West_Pavement", Vector3(-11.15, 0.065, 0), Vector3(4.3, 0.22, 126), _materials["concrete"])
 	_static_box(self, "East_Pavement", Vector3(11.15, 0.065, 0), Vector3(4.3, 0.22, 126), _materials["concrete"])
-	_static_box(self, "Cross_Street_Walk_North", Vector3(0, 0.065, 28.25), Vector3(116, 0.22, 2.7), _materials["concrete"])
-	_static_box(self, "Cross_Street_Walk_South", Vector3(0, 0.065, 11.75), Vector3(116, 0.22, 2.7), _materials["concrete"])
+	# Split so that no kerb crosses the main road.
+	for side in [-1.0, 1.0]:
+		_static_box(self, "Cross_Street_Walk_North", Vector3(side * 33.65, 0.065, 28.25), Vector3(48.7, 0.22, 2.7), _materials["concrete"])
+		_static_box(self, "Cross_Street_Walk_South", Vector3(side * 33.65, 0.065, 11.75), Vector3(48.7, 0.22, 2.7), _materials["concrete"])
 
 func _build_road_network() -> void:
 	for z in range(-60, 61, 5):
@@ -478,6 +490,7 @@ func _build_combat_cover() -> void:
 		_build_sandbags(Vector3(-3.4 if i % 2 == 0 else 3.4, 0, z), -12.0 if i % 2 == 0 else 12.0)
 	_build_concrete_barrier(Vector3(-5.9, 0, -32), 0)
 	_build_concrete_barrier(Vector3(5.8, 0, -41), 180)
+	cover_points.append_array([Vector3(-5.9, 0, -32), Vector3(5.8, 0, -41), Vector3(4.8, 0, -52), Vector3(-4.8, 0, -52), Vector3(-14, 0, 27.5), Vector3(14, 0, -10.5)])
 	_build_crates(Vector3(4.8, 0, -52))
 	_build_crates(Vector3(-4.8, 0, -52))
 
@@ -486,6 +499,16 @@ func _build_sandbags(pos: Vector3, yaw: float) -> void:
 	root.position = pos
 	root.rotation.y = deg_to_rad(yaw)
 	add_child(root)
+	var wall := StaticBody3D.new()
+	wall.name = "Sandbag_Collision"
+	root.add_child(wall)
+	var wall_shape := CollisionShape3D.new()
+	var wall_box := BoxShape3D.new()
+	wall_box.size = Vector3(3.4, 0.95, 0.55)
+	wall_shape.shape = wall_box
+	wall_shape.position = Vector3(0, 0.47, 0.06)
+	wall.add_child(wall_shape)
+	cover_points.append(pos)
 	for row in range(2):
 		for i in range(5):
 			_sphere(root, "Sandbag", Vector3(-1.35 + i * 0.68, 0.3 + row * 0.4, row * 0.12), Vector3(0.76, 0.42, 0.44), _materials["sandbag"])
@@ -576,6 +599,49 @@ func _add_house_collision(parent: Node3D, collision_name: String, local_position
 	collision.shape = shape
 	body.add_child(collision)
 
+func _bake_navigation() -> void:
+	var mesh := NavigationMesh.new()
+	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	mesh.geometry_collision_mask = Projectile.WORLD
+	mesh.cell_size = 0.25
+	mesh.cell_height = 0.25
+	mesh.agent_radius = 0.5
+	mesh.agent_height = 2.0
+	mesh.agent_max_climb = 0.25
+	# Only the playable district needs paths, not the rooftops.
+	mesh.filter_baking_aabb = AABB(Vector3(-62, -2, -66), Vector3(124, 4.5, 132))
+	var source := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(mesh, source, self)
+	NavigationServer3D.bake_from_source_geometry_data(mesh, source)
+	navigation_region = NavigationRegion3D.new()
+	navigation_region.navigation_mesh = mesh
+	add_child(navigation_region)
+
+func _spawn_recon_gear() -> void:
+	drone = ReconDrone.new()
+	drone.name = "Recon_Drone"
+	drone.operator = player
+	add_child(drone)
+	holo_map = HoloMap.new()
+	holo_map.name = "Holo_Map"
+	holo_map.operator = player
+	holo_map.drone = drone
+	holo_map.blocks = _map_blocks()
+	add_child(holo_map)
+
+## Footprints of buildings and cover, for the holographic miniature.
+func _map_blocks() -> Array:
+	var found: Array = []
+	for body in find_children("*", "StaticBody3D", true, false):
+		for child in body.get_children():
+			if child is CollisionShape3D and child.shape is BoxShape3D:
+				var size: Vector3 = child.shape.size * child.global_basis.get_scale()
+				if size.y < 0.5 or size.x > 40.0 or size.z > 40.0:
+					continue
+				var turned: Vector3 = (child.global_basis.orthonormalized() * size).abs()
+				found.append({"position": child.global_position, "size": turned})
+	return found
+
 func _spawn_player() -> void:
 	player = UrbanPlayer.new()
 	player.name = "Player_Operator"
@@ -587,6 +653,8 @@ func _spawn_car() -> void:
 	car.name = "Naija_Street_Coupe"
 	car.position = Vector3(2.9, 0.58, 13.2)
 	car.rotation.y = PI
+	car.collision_layer = Projectile.CAR
+	car.collision_mask = Projectile.WORLD | Projectile.CAR | Projectile.PLAYER | Projectile.ENEMY
 	add_child(car)
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
@@ -655,7 +723,7 @@ func _spawn_car() -> void:
 	player.vehicle = car
 
 func _spawn_enemies() -> void:
-	_spawn_enemy("Raider_Alpha", Vector3(-4.3, 0, -8), false)
+	_spawn_enemy("Raider_Alpha", Vector3(-4.3, 0, -17.0), false)
 	_spawn_enemy("Raider_Bravo", Vector3(4.8, 0, -22), false)
 	_spawn_enemy("Raider_Charlie", Vector3(-3.8, 0, -34), false)
 	_spawn_enemy("WARLORD_District_Boss", Vector3(0, 0, -48), true)
@@ -665,12 +733,15 @@ func _spawn_enemy(enemy_name: String, pos: Vector3, boss: bool) -> void:
 	enemy.name = enemy_name
 	enemy.position = pos
 	enemy.is_boss = boss
-	enemy.maximum_health = 500 if boss else 95
-	enemy.move_speed = 2.1 if boss else 3.1
-	enemy.attack_range = 23.0 if boss else 18.0
-	enemy.attack_damage = 14 if boss else 7
-	enemy.attack_cooldown = 1.35 if boss else 1.85
-	enemy.melee_damage = 19 if boss else 13
+	enemy.maximum_health = 520 if boss else 100
+	enemy.move_speed = 3.0 if boss else 4.2
+	enemy.attack_range = 34.0 if boss else 30.0
+	enemy.attack_damage = 9 if boss else 6
+	enemy.attack_cooldown = 1.3 if boss else 1.6
+	enemy.melee_damage = 24 if boss else 14
+	enemy.cover_points = cover_points
+	# Watching the side streets: the operator gets the first move.
+	enemy.rotation.y = PI * 0.5 if pos.x < 0.0 else -PI * 0.5
 	add_child(enemy)
 	enemy.target = player
 	enemies.append(enemy)
@@ -680,14 +751,15 @@ func _spawn_hud() -> void:
 	hud.name = "HUD"
 	hud.player = player
 	hud.vehicle = car
+	hud.drone = drone
+	hud.holo_map = holo_map
 	hud.enemies = enemies
 	add_child(hud)
 	player.health_changed.connect(_on_player_health_changed)
 	car.condition_changed.connect(_on_car_condition_changed)
-	car.vehicle_disabled.connect(func(): hud.show_toast("VEHICLE DISABLED — ENGINE DAMAGED", 2.0))
-	player.player_died.connect(func(): hud.show_toast("OPERATOR DOWN — RESPAWNING", 2.0))
-	player.weapon_fired.connect(func(): pass)
-	player.hit_confirmed.connect(hud._show_hit_marker)
+	car.vehicle_disabled.connect(func(): hud.show_toast("VEHICLE DISABLED - ENGINE DAMAGED", 2.0))
+	player.player_died.connect(func(): hud.show_toast("RESPAWNING...", 3.0))
+	player.hit_confirmed.connect(hud.show_hit_marker)
 	player.melee_landed.connect(func(): hud.show_toast("MELEE HIT", 0.35))
 
 func _on_player_health_changed(current: int, _maximum: int) -> void:
