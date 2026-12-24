@@ -602,8 +602,15 @@ func test_parkour() -> void:
 func test_performance() -> void:
 	print("\n== Performance ==")
 	await load_game()
-	var meshes: int = game.find_children("*", "MeshInstance3D", true, false).size()
-	check(meshes < 250, "scenery is batched into few meshes", "%d meshes" % meshes)
+	var mesh_nodes := game.find_children("*", "MeshInstance3D", true, false)
+	var draw_surfaces := 0
+	var drawable_meshes := 0
+	for node in mesh_nodes:
+		var instance := node as MeshInstance3D
+		if instance != null and instance.visible and instance.mesh != null:
+			drawable_meshes += 1
+			draw_surfaces += instance.mesh.get_surface_count()
+	check(draw_surfaces < 250, "renderable scenery draw surfaces are batched", "%d draw surfaces across %d drawable meshes (%d mesh-holder nodes)" % [draw_surfaces, drawable_meshes, mesh_nodes.size()])
 	var sun: DirectionalLight3D = game.find_children("Late_Afternoon_Sun", "DirectionalLight3D", true, false)[0]
 	var before := Quality.low
 	await tap("gfx")
