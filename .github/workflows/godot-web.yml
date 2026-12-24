@@ -8,6 +8,7 @@ on:
       - 'build-inputs/**'
       - '.github/workflows/godot-web.yml'
       - '!build-inputs/alimosho_two_storey_compound_01.blend'
+      - '!build-inputs/Alimosho_Compound_v10.glb.gz'
       - '!godot-project/assets/blender/alimosho_courtyard_house_01.glb'
   workflow_dispatch:
 
@@ -119,22 +120,24 @@ jobs:
         run: |
           set -euo pipefail
           MODEL="godot-project/assets/blender/Alimosho_Compound_v10.glb"
-          if [[ ! -s "$MODEL" ]]; then
-            mkdir -p godot-project/assets/blender
+          ARCHIVE="build-inputs/Alimosho_Compound_v10.glb.gz"
+          if [[ ! -s "$ARCHIVE" ]]; then
+            mkdir -p build-inputs
             curl -fL --retry 3 --retry-delay 2 \
-              'https://kljhb-2605-6440-2004-184-925a-8ff-fe0d-25cf.free.pinggy.net/Alimosho_Compound_v10.glb' \
-              -o "$MODEL"
-            test -s "$MODEL"
+              'https://klnzf-2605-6440-2004-184-925a-8ff-fe0d-25cf.free.pinggy.net/Alimosho_Compound_v10.glb.gz' \
+              -o "$ARCHIVE"
+            test -s "$ARCHIVE"
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add "$MODEL"
+            git add "$ARCHIVE"
             if ! git diff --cached --quiet; then
-              git commit -m "Add approved Alimosho v10 compound with barbed wire and sand"
+              git commit -m "Store Alimosho v10 source model for reproducible builds"
               git push origin "HEAD:${GITHUB_REF_NAME}"
             fi
-          else
-            echo "Approved Alimosho v10 GLB is already committed."
           fi
+          mkdir -p godot-project/assets/blender
+          gzip -dc "$ARCHIVE" > "$MODEL"
+          test -s "$MODEL"
 
       - name: Import resources and validate project
         shell: bash
