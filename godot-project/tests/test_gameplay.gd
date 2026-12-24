@@ -106,6 +106,7 @@ func _run() -> void:
 	await test_drone()
 	await test_life_and_vehicle()
 	await test_parkour()
+	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
@@ -591,3 +592,15 @@ func test_parkour() -> void:
 	await tap("jump")
 	await frames(8)
 	check(not player.parkour.active() and player.global_position.y > 0.4, "JUMP in the open is still a plain jump", at_text())
+
+func test_performance() -> void:
+	print("\n== Performance ==")
+	await load_game()
+	var meshes: int = game.find_children("*", "MeshInstance3D", true, false).size()
+	check(meshes < 250, "scenery is batched into few meshes", "%d meshes" % meshes)
+	var sun: DirectionalLight3D = game.find_children("Late_Afternoon_Sun", "DirectionalLight3D", true, false)[0]
+	var before := Quality.low
+	await tap("gfx")
+	check(Quality.low != before and sun.shadow_enabled == not Quality.low, "the GFX button switches graphics")
+	await tap("gfx")
+	check(Quality.low == before, "and switches back")

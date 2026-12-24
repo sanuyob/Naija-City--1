@@ -24,18 +24,20 @@ static func muzzle_flash(muzzle: Node3D, tint: Color) -> void:
 		blade.position.z = 0.07
 		blade.rotation.z = i * PI * 0.5 + randf()
 		flash.add_child(blade)
-	var light := OmniLight3D.new()
-	light.light_color = tint
-	light.light_energy = 2.5
-	light.omni_range = 4.5
-	flash.add_child(light)
+	# A new light makes slow phones stutter while shaders are built.
+	if not Quality.low:
+		var light := OmniLight3D.new()
+		light.light_color = tint
+		light.light_energy = 2.5
+		light.omni_range = 4.5
+		flash.add_child(light)
 	_expire(flash, 0.06)
 
 static func impact(parent: Node, point: Vector3, normal: Vector3, is_body: bool) -> void:
 	var sparks := CPUParticles3D.new()
 	sparks.one_shot = true
 	sparks.explosiveness = 0.95
-	sparks.amount = 14
+	sparks.amount = 6 if Quality.low else 14
 	sparks.lifetime = 0.35
 	sparks.direction = normal
 	sparks.spread = 50.0

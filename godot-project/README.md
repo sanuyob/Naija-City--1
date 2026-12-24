@@ -29,6 +29,10 @@ Play in a mobile browser in **landscape**:
 Desktop: WASD, mouse look (click to capture), left click fire/scan, Shift sprint,
 Ctrl walk, Space jump, C slide/drop, R reload, Q melee, F car, G drone, E scan, M holo map.
 
+## Performance
+Phones start on LOW graphics (GFX button to switch): no real-time shadows, simpler
+surfaces and reduced 3D resolution. Still scenery is batched by material at load.
+
 ## Tests
     godot --headless --fixed-fps 60 --path godot-project -s tests/test_gameplay.gd
 
@@ -56,6 +60,7 @@ Ctrl walk, Space jump, C slide/drop, R reload, Q melee, F car, G drone, E scan, 
 - scripts/drone.gd, drone_hud.gd, holo_map.gd, shaders/ — recon gear and holograms
 - scripts/parkour.gd — obstacle sensing and parkour moves
 - tools/build_parkour_library.gd — retargets the parkour clips onto the game rig
+- scripts/batcher.gd, quality.gd — draw-call batching and graphics settings
 - scripts/enemy.gd — raider and boss AI
 - scripts/vehicle.gd — coupe handling and crash damage
 - scripts/hud.gd — touch HUD and status displays

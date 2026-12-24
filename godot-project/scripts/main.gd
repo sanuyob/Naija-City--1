@@ -33,6 +33,23 @@ func _ready() -> void:
 	_spawn_enemies()
 	_spawn_recon_gear()
 	_spawn_hud()
+	_optimise()
+
+## Batch the scenery and apply the graphics setting.
+func _optimise() -> void:
+	Batcher.merge(self, [player, car] + enemies + [drone, holo_map, hud])
+	var wheels := car.find_children("*", "VehicleWheel3D", true, false)
+	Batcher.merge(car, wheels)
+	Quality.load_choice()
+	Quality.apply(self)
+
+func scenery_materials() -> Array:
+	var found: Array = []
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var material = node.material_override
+		if material is StandardMaterial3D and node.name.begins_with("Batch") and not found.has(material):
+			found.append(material)
+	return found
 
 func _setup_input() -> void:
 	_add_key("move_forward", KEY_W)
@@ -198,7 +215,7 @@ func _cylinder(parent: Node3D, mesh_name: String, pos: Vector3, radius: float, h
 	mesh.top_radius = radius if top_radius < 0.0 else top_radius
 	mesh.bottom_radius = radius
 	mesh.height = height
-	mesh.radial_segments = 14
+	mesh.radial_segments = 8
 	instance.mesh = mesh
 	instance.position = pos
 	instance.material_override = material
@@ -212,8 +229,8 @@ func _sphere(parent: Node3D, mesh_name: String, pos: Vector3, size: Vector3, mat
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.5
 	mesh.height = 1.0
-	mesh.radial_segments = 12
-	mesh.rings = 8
+	mesh.radial_segments = 8
+	mesh.rings = 4
 	instance.mesh = mesh
 	instance.position = pos
 	instance.scale = size
@@ -385,12 +402,6 @@ func _build_street_lamp(pos: Vector3) -> void:
 	_cylinder(root, "Lamp_Post", Vector3(0, 3.0, 0), 0.095, 6.0, _materials["dark_metal"])
 	_box_mesh(root, "Lamp_Arm", Vector3(0.38, 5.65, 0.35), Vector3(0.9, 0.08, 0.08), _materials["dark_metal"])
 	_box_mesh(root, "LED_Fixture", Vector3(0.78, 5.57, 0.35), Vector3(0.46, 0.12, 0.32), _materials["warm"])
-	var light := OmniLight3D.new()
-	light.position = Vector3(0.78, 5.38, 0.35)
-	light.light_color = Color(1.0, 0.73, 0.45)
-	light.light_energy = 0.45
-	light.omni_range = 7.5
-	root.add_child(light)
 
 func _build_palm(pos: Vector3, height: float) -> void:
 	var root := Node3D.new()
@@ -739,6 +750,7 @@ func _spawn_car() -> void:
 			visual.name = "Wheel_Visual"
 			wheel.add_child(visual)
 			var tire := CylinderMesh.new()
+			tire.radial_segments = 14
 			tire.top_radius = 0.38
 			tire.bottom_radius = 0.38
 			tire.height = 0.24
@@ -748,6 +760,7 @@ func _spawn_car() -> void:
 			tire_mesh.material_override = rubber
 			visual.add_child(tire_mesh)
 			var rim := CylinderMesh.new()
+			rim.radial_segments = 10
 			rim.top_radius = 0.22
 			rim.bottom_radius = 0.22
 			rim.height = 0.255

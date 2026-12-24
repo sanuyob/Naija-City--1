@@ -96,6 +96,8 @@ jobs:
           done
           test -s godot-project/assets/materials/Road001/Road001_1K-JPG_Color.jpg
           test -s godot-project/assets/materials/Facade021A/Facade021A_1K-JPG_Color.jpg
+          # Half-size maps: a quarter of the memory on a low-end phone.
+          mogrify -resize 512x512 -quality 82 godot-project/assets/materials/*/*.jpg
 
       - name: Build two-storey Alimosho compound in Blender
         shell: bash

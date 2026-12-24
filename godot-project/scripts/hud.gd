@@ -55,6 +55,11 @@ func _on_pressed(id: String) -> void:
 			player.request_fire(true)
 		"jump":
 			player.touch_jump = true
+		"gfx":
+			Quality.low = not Quality.low
+			Quality.save_choice()
+			Quality.apply(get_tree().current_scene if get_parent() == null else get_parent())
+			show_toast("GRAPHICS: LOW (FASTER)" if Quality.low else "GRAPHICS: HIGH", 1.5)
 		"slide":
 			player.touch_slide = true
 		"reload":
@@ -138,6 +143,8 @@ func _process(delta: float) -> void:
 	controls.set_groups(groups)
 	controls.buttons.sprint.lit = player.sprint_toggle
 	controls.buttons.map.lit = holo_map.is_open
+	controls.buttons.gfx.label = "LOW" if Quality.low else "HIGH"
+	_watch_frame_rate(delta)
 	var hanging := player.parkour.hanging()
 	controls.buttons.jump.label = "CLIMB" if hanging else "JUMP"
 	controls.buttons.slide.label = "DROP" if hanging else "SLIDE"
@@ -189,3 +196,15 @@ func _draw_hud() -> void:
 	if _hit_time > 0.0:
 		for axis in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			_canvas.draw_line(centre + axis * 9.0, centre + axis * 22.0, Color(1.0, 0.3, 0.2), 4.0)
+
+var _slow_time := 0.0
+
+## On LOW, drop the 3D resolution further while the phone cannot keep up.
+func _watch_frame_rate(delta: float) -> void:
+	if not Quality.low:
+		return
+	_slow_time = _slow_time + delta if Engine.get_frames_per_second() < 27.0 else 0.0
+	var viewport := get_viewport()
+	if _slow_time > 3.0 and viewport.scaling_3d_scale > 0.5:
+		viewport.scaling_3d_scale = maxf(0.5, viewport.scaling_3d_scale - 0.08)
+		_slow_time = 0.0

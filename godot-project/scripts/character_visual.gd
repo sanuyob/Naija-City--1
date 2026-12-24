@@ -39,6 +39,9 @@ var _aim_yaw := 0.0
 var _aim_pitch := 0.0
 var _recoil := 0.0
 var _speed_scale := 1.0
+var _gear_parts := {}
+var _gun_parts: Array = []
+static var _blob_material: StandardMaterial3D
 
 func _init(palette: String = "operator") -> void:
 	palette_name = palette
@@ -53,6 +56,8 @@ func _ready() -> void:
 	var mesh := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	_dress(mesh)
 	_add_gear()
+	_attach_gear()
+	_add_blob_shadow()
 	_player.add_animation_library("parkour", PARKOUR_CLIPS)
 	_modifier = AIM_MODIFIER.new()
 	skeleton.add_child(_modifier)
@@ -118,17 +123,25 @@ static func flat_material(colour: Color, roughness := 0.8, metallic := 0.0) -> S
 	material.metallic = metallic
 	return material
 
-## Adds a primitive that follows a bone, positioned in model rest space.
+## Queues a primitive that follows a bone, positioned in model rest space.
 func _gear(bone_name: String, mesh: Mesh, position_in_model: Vector3, colour: Color, scale_by := Vector3.ONE) -> void:
+	if not _gear_parts.has(bone_name):
+		_gear_parts[bone_name] = []
 	var bone := skeleton.find_bone(bone_name)
-	var attachment := BoneAttachment3D.new()
-	attachment.bone_name = bone_name
-	skeleton.add_child(attachment)
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.material_override = flat_material(colour)
-	instance.transform = skeleton.get_bone_global_rest(bone).affine_inverse() * Transform3D(Basis.from_scale(scale_by), position_in_model)
-	attachment.add_child(instance)
+	var at := skeleton.get_bone_global_rest(bone).affine_inverse() * Transform3D(Basis.from_scale(scale_by), position_in_model)
+	_gear_parts[bone_name].append([mesh, at, colour])
+
+## One mesh per bone keeps each character to a handful of draw calls.
+func _attach_gear() -> void:
+	for bone_name in _gear_parts:
+		var attachment := BoneAttachment3D.new()
+		attachment.bone_name = bone_name
+		skeleton.add_child(attachment)
+		var instance := MeshInstance3D.new()
+		instance.mesh = Batcher.paint(_gear_parts[bone_name])
+		instance.material_override = Batcher.painted_material()
+		attachment.add_child(instance)
+	_gear_parts.clear()
 
 func _box(size: Vector3) -> BoxMesh:
 	var mesh := BoxMesh.new()
@@ -139,8 +152,8 @@ func _ball(radius: float) -> SphereMesh:
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 14
-	mesh.rings = 7
+	mesh.radial_segments = 8
+	mesh.rings = 4
 	return mesh
 
 func _add_gear() -> void:
@@ -276,6 +289,11 @@ func _build_tree(model: Node3D) -> void:
 func _full_name(clip: String) -> String:
 	return clip if clip == "Roll" else "parkour/" + clip
 
+## Stops the animation of characters too far away to matter.
+func set_animated(on: bool) -> void:
+	if _tree.active != on:
+		_tree.active = on
+
 func clip_length(clip: String) -> float:
 	return _player.get_animation(_full_name(clip)).length
 
@@ -394,15 +412,38 @@ func _process(delta: float) -> void:
 	_modifier.yaw = lerp_angle(_modifier.yaw, _aim_yaw * _aim_weight, minf(1.0, delta * 14.0))
 	_modifier.pitch = lerpf(_modifier.pitch, _aim_pitch * _aim_weight + _recoil * 0.05, minf(1.0, delta * 20.0))
 
+## A soft disc underfoot, shown when real shadows are switched off.
+func _add_blob_shadow() -> void:
+	if _blob_material == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(0, 0, 0, 0.55))
+		gradient.set_color(1, Color(0, 0, 0, 0.0))
+		var texture := GradientTexture2D.new()
+		texture.gradient = gradient
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(1.0, 0.5)
+		texture.width = 64
+		texture.height = 64
+		_blob_material = StandardMaterial3D.new()
+		_blob_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_blob_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_blob_material.albedo_texture = texture
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(1.0, 1.0)
+	var blob := MeshInstance3D.new()
+	blob.mesh = disc
+	blob.material_override = _blob_material
+	blob.position.y = 0.03
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	blob.visible = Quality.low
+	blob.add_to_group("blob_shadows")
+	add_child(blob)
+
 # -------------------------------------------------------------------- weapon
 
-func _gun_part(mesh: Mesh, at: Vector3, colour: Color) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.mesh = mesh
-	part.position = at
-	part.material_override = flat_material(colour, 0.45, 0.6)
-	gun.add_child(part)
-	return part
+func _gun_part(mesh: Mesh, at: Vector3, colour: Color, tilt := 0.0) -> void:
+	_gun_parts.append([mesh, Transform3D(Basis(Vector3.RIGHT, tilt), at), colour])
 
 ## Compact carbine. Local +Z is the barrel direction, origin is the grip.
 func _build_gun() -> void:
@@ -415,10 +456,15 @@ func _build_gun() -> void:
 	_gun_part(_box(Vector3(0.05, 0.062, 0.18)), Vector3(0, 0.05, 0.29), steel)
 	_gun_part(_box(Vector3(0.026, 0.026, 0.14)), Vector3(0, 0.058, 0.44), dark)
 	_gun_part(_box(Vector3(0.036, 0.036, 0.05)), Vector3(0, 0.058, 0.53), steel)
-	_gun_part(_box(Vector3(0.042, 0.10, 0.045)), Vector3(0, -0.035, -0.01), dark).rotation.x = 0.28
-	_gun_part(_box(Vector3(0.038, 0.15, 0.065)), Vector3(0, -0.055, 0.12), steel).rotation.x = -0.18
+	_gun_part(_box(Vector3(0.042, 0.10, 0.045)), Vector3(0, -0.035, -0.01), dark, 0.28)
+	_gun_part(_box(Vector3(0.038, 0.15, 0.065)), Vector3(0, -0.055, 0.12), steel, -0.18)
 	_gun_part(_box(Vector3(0.045, 0.075, 0.16)), Vector3(0, 0.035, -0.16), dark)
 	_gun_part(_box(Vector3(0.026, 0.032, 0.09)), Vector3(0, 0.118, 0.06), dark)
+	var body := MeshInstance3D.new()
+	body.mesh = Batcher.paint(_gun_parts)
+	body.material_override = Batcher.painted_material(0.45, 0.6)
+	gun.add_child(body)
+	_gun_parts.clear()
 	muzzle = Node3D.new()
 	muzzle.position = Vector3(0, 0.058, 0.58)
 	gun.add_child(muzzle)

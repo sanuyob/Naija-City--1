@@ -212,6 +212,8 @@ func _physics_process(delta: float) -> void:
 			_rounds = 12
 	if _think <= 0.0:
 		_think = 0.15
+		if visual != null and target != null:
+			visual.set_animated(not Quality.low or global_position.distance_to(target.global_position) < 45.0)
 		_sense(0.15)
 
 	var wanted := Vector3.ZERO

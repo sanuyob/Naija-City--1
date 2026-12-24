@@ -32,6 +32,7 @@ func _ready() -> void:
 	_add("drone", "DRONE", Vector2(-72, -406), 44, teal, "foot")
 	_add("map", "HOLO\nMAP", Vector2(-176, -418), 42, teal, "foot")
 	_add("slide", "SLIDE", Vector2(-384, -262), 46, slate, "foot")
+	_add("gfx", "GFX", Vector2(-290, -650), 30, slate, "foot")
 	_add("car", "CAR", Vector2(-390, -76), 44, teal, "car")
 	_add("exit_car", "EXIT", Vector2(-84, -298), 46, teal, "driving")
 	_add("brake", "BRAKE", Vector2(-128, -138), 76, slate, "driving")
