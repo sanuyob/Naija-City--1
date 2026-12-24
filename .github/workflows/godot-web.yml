@@ -131,8 +131,10 @@ jobs:
           fi
           if ! command -v blender >/dev/null; then
             sudo apt-get update
-            sudo apt-get install -y blender
+            sudo apt-get install -y blender python3-numpy
           fi
+          export PYTHONPATH="/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
+          blender --background --python-expr "import numpy; print('Blender NumPy', numpy.__version__)"
           mkdir -p godot-project/assets/blender
           gzip -dc "$ARCHIVE" > "$MODEL_INPUT"
           blender -b --python build-inputs/optimize_alimosho_web.py -- "$MODEL_INPUT" "$MODEL"
