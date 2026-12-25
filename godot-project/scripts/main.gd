@@ -948,3 +948,4 @@ func _on_player_health_changed(current: int, _maximum: int) -> void:
 
 func _on_car_condition_changed(current: float, _maximum: float) -> void:
 	if current <= 25.0 and current > 0.0:
+		hud.show_toast("VEHICLE DAMAGE CRITICAL", 0.7)
