@@ -53,7 +53,8 @@ func _process(delta: float) -> void:
 	# Position: locked sideways so it never drifts, softened only up and down (steps).
 	var at := player.global_position
 	_foot_y = at.y if absf(at.y - _foot_y) > 1.0 else lerpf(_foot_y, at.y, 1.0 - exp(-25.0 * delta))
-	var height := 2.1 if player.is_driving else 1.55
+	var cockpit := player.is_driving and is_instance_valid(player.vehicle) and player.vehicle.camera_mode == 1
+	var height := (1.02 if cockpit else 2.1) if player.is_driving else 1.55
 	if fpp:
 		height = (player._collision.shape as CapsuleShape3D).height * 0.92
 	_height = lerpf(_height, height, 1.0 - exp(-18.0 * delta))
@@ -71,11 +72,19 @@ func _process(delta: float) -> void:
 		if not player.parkour.active() and not player.fighter.busy():
 			player.rotation.y = player.look_yaw
 	else:
-		player.camera_arm.spring_length = 7.0 if player.is_driving else lerpf(TPP_ARM, 1.4, _ads)
-		player.camera.h_offset = (0.0 if player.is_driving else TPP_SIDE) + shake.x
-		player.camera.v_offset = (0.18 if player.is_driving else 0.12) + shake.y
-		player.camera.near = 0.08
-		player.camera.fov = lerpf(TPP_FOV, 50.0, _ads)
+		if player.is_driving:
+			player.camera_arm.spring_length = 0.0 if cockpit else 7.0
+			player.camera.h_offset = shake.x * 0.5
+			player.camera.v_offset = shake.y * 0.35
+			player.camera.near = 0.035 if cockpit else 0.08
+			var speed_mix := clampf(player.vehicle.get_speed_kph() / 1000.0, 0.0, 1.0) if is_instance_valid(player.vehicle) else 0.0
+			player.camera.fov = lerpf(76.0 if cockpit else 72.0, 91.0, speed_mix)
+		else:
+			player.camera_arm.spring_length = lerpf(TPP_ARM, 1.4, _ads)
+			player.camera.h_offset = TPP_SIDE + shake.x
+			player.camera.v_offset = 0.12 + shake.y
+			player.camera.near = 0.08
+			player.camera.fov = lerpf(TPP_FOV, 50.0, _ads)
 	if not player.is_driving:
 		player.visual.visible = not fpp
 	gun.visible = fpp and not player.parkour.active() and not player.fighter.busy()

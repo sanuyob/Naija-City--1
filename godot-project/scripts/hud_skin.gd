@@ -125,7 +125,7 @@ func _draw() -> void:
 	var screen := skin.size
 	var centre := screen * 0.5
 	if controls.visible:
-		if not controls.groups.has("victory"):
+		if not controls.groups.has("victory") and not controls.groups.has("driving"):
 			var base := controls._stick_origin if controls._stick_finger >= 0 else Vector2(182, screen.y - 176)
 			_ring(base, 120.0, BLUE, 0.0)
 			_ring(base + controls.stick * TouchControls.STICK_RADIUS * 0.75, 50.0, BLUE, 1.0 if controls._stick_finger >= 0 else 0.4)
@@ -135,7 +135,7 @@ func _draw() -> void:
 				continue
 			var at := controls.centre_of(id)
 			var down: float = _press.get(id, 0.0)
-			var radius: float = button.radius * (1.0 - 0.08 * down)
+			var radius: float = controls.radius_of(id) * (1.0 - 0.08 * down)
 			var colour: Color = LAYOUT[id][2] if LAYOUT.has(id) else button.colour.lightened(0.2)
 			_ring(at, radius, colour, maxf(down, 0.6 if button.lit else 0.0))
 			var iconic: bool = id in ["fire", "jump", "sprint", "slide", "reload", "melee", "drone", "map"]
@@ -150,9 +150,10 @@ func _draw() -> void:
 	if hud._hurt_time > 0.0:
 		for i in 6:
 			skin.draw_rect(Rect2(Vector2.ONE * i * 12.0, screen - Vector2.ONE * i * 24.0), Color(0.9, 0.05, 0.02, hud._hurt_time * (0.55 - i * 0.08)), false, 12.0)
-	if hud.drone.deployed:
+	# Vehicle and drone modes use their own separate instrument panels.
+	if hud.drone.deployed or player.is_driving:
 		return
-	_bar(Vector2(22, 20), player.health / float(player.max_health), Color(0.9, 0.16, 0.2), "HP  %d / %d" % [player.health, player.max_health])
+_bar(Vector2(22, 20), player.health / float(player.max_health), Color(0.9, 0.16, 0.2), "HP  %d / %d" % [player.health, player.max_health])
 	_bar(Vector2(22, 50), _stamina, Color(0.08, 0.55, 0.9), "STAMINA")
 	_panel(Rect2(22, 86, 270, 78))
 	_text(Vector2(36, 110), "MAIN MISSION", 17, ORANGE)

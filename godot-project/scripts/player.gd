@@ -138,7 +138,7 @@ func request_fire(pressed: bool) -> void:
 		_fire_buffer = 0.35
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not controls_enabled:
+if not controls_enabled:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -278,7 +278,7 @@ func _fight_input(delta: float, stick: Vector3, drop_pressed: bool, sprinting: b
 	var guarding := block_down or Input.is_action_pressed("block")
 	if guarding:
 		if fighter.state == "":
-			# Only a fresh press can parry; holding the button just blocks.
+# Only a fresh press can parry; holding the button just blocks.
 			fighter.block(true, not _block_was)
 			cancel_weapon()
 	else:
@@ -418,7 +418,7 @@ func aim_point() -> Vector3:
 		var enemy := node as RaiderAI
 		if enemy == null or enemy.health <= 0:
 			continue
-		var chest := enemy.chest_position()
+var chest := enemy.chest_position()
 		var dot := direction.dot((chest - origin).normalized())
 		if dot <= best_dot or origin.distance_to(chest) > 70.0:
 			continue
@@ -488,9 +488,14 @@ func try_enter_or_exit_vehicle() -> void:
 		is_driving = true
 		fire_down = false
 		vehicle.driver = self
+		vehicle.autopilot_enabled = false
+		vehicle.camera_mode = 0
+		vehicle.set_thrust_pressed(false)
+		vehicle.set_boost_pressed(false)
+		vehicle.set_drift_pressed(false)
 		visual.visible = false
 		_collision.disabled = true
-		camera_arm.spring_length = 7.5
+		camera_arm.spring_length = 7.0
 		camera.h_offset = 0.0
 
 func exit_vehicle() -> void:
@@ -500,6 +505,11 @@ func exit_vehicle() -> void:
 	global_position = vehicle.global_position + side * -2.2 + Vector3.UP * 0.3
 	velocity = Vector3.ZERO
 	vehicle.set_controls(0.0, 0.0, true)
+	vehicle.set_thrust_pressed(false)
+	vehicle.set_boost_pressed(false)
+	vehicle.set_drift_pressed(false)
+	vehicle.nitro_active = false
+	vehicle.autopilot_enabled = false
 	vehicle.driver = null
 	is_driving = false
 	visual.visible = true

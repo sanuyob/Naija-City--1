@@ -79,6 +79,33 @@ func _on_pressed(id: String) -> void:
 			player.try_enter_or_exit_vehicle()
 		"brake":
 			player.touch_brake = true
+		"thrust":
+			vehicle.set_thrust_pressed(true)
+		"boost":
+			vehicle.set_boost_pressed(true)
+		"nitro":
+			vehicle.activate_nitro()
+		"drift":
+			vehicle.set_drift_pressed(true)
+		"camera":
+			vehicle.toggle_camera()
+			show_toast("COCKPIT CAMERA" if vehicle.camera_mode == 1 else "CHASE CAMERA", 1.0)
+		"autopilot":
+			if not vehicle.autopilot_enabled:
+				var target: RaiderAI
+				var distance := INF
+				for enemy in enemies:
+					if is_instance_valid(enemy) and enemy.health > 0:
+						var d := vehicle.global_position.distance_squared_to(enemy.global_position)
+						if d < distance:
+							distance = d
+							target = enemy
+				if target != null:
+					vehicle.set_autopilot_target(target.global_position)
+				else:
+					vehicle.set_autopilot_target(vehicle.global_position - vehicle.global_basis.z * 160.0)
+			vehicle.toggle_autopilot()
+			show_toast("AUTOPILOT ENGAGED" if vehicle.autopilot_enabled else "AUTOPILOT OFF", 1.2)
 		"scan":
 			drone.scan()
 		"recall":
@@ -95,6 +122,12 @@ func _on_released(id: String) -> void:
 		player.block_down = false
 	elif id == "brake":
 		player.touch_brake = false
+	elif id == "thrust":
+		vehicle.set_thrust_pressed(false)
+	elif id == "boost":
+		vehicle.set_boost_pressed(false)
+	elif id == "drift":
+		vehicle.set_drift_pressed(false)
 
 func _on_looked(relative: Vector2) -> void:
 	if drone.deployed:
@@ -115,7 +148,6 @@ func _unhandled_input(event: InputEvent) -> void:
 func show_hit_marker() -> void:
 	_hit_time = 0.18
 	Effects.sound(player.get_parent(), "hit", player.camera.global_position, -10.0)
-
 func show_toast(message: String, duration: float = 1.3) -> void:
 	_toast = message
 	_toast_time = duration
@@ -153,11 +185,18 @@ func _process(delta: float) -> void:
 	controls.buttons.sprint.lit = player.sprint_toggle
 	controls.buttons.map.lit = holo_map.is_open
 	controls.buttons.gfx.label = "LOW" if Quality.low else "HIGH"
+	if is_instance_valid(vehicle):
+		controls.buttons.autopilot.lit = vehicle.autopilot_enabled
+		controls.buttons.boost.lit = vehicle.boost_pressed
+		controls.buttons.thrust.lit = vehicle.is_thruster_active()
+		controls.buttons.drift.lit = vehicle.drift_pressed
+		controls.buttons.nitro.lit = vehicle.nitro_active
 	_watch_frame_rate(delta)
-	var hanging := player.parkour.hanging()
-	controls.buttons.jump.label = "CLIMB" if hanging else "JUMP"
-	var brawl := player.in_brawl()
-	controls.buttons.slide.label = "DROP" if hanging else ("DODGE" if brawl and not player.sprint_toggle else "SLIDE")
+	if not player.is_driving:
+		var hanging := player.parkour.hanging()
+		controls.buttons.jump.label = "CLIMB" if hanging else "JUMP"
+		var brawl := player.in_brawl()
+		controls.buttons.slide.label = "DROP" if hanging else ("DODGE" if brawl and not player.sprint_toggle else "SLIDE")
 	_canvas.queue_redraw()
 	controls.queue_redraw()
 
@@ -181,7 +220,7 @@ func _draw_hud() -> void:
 	if _hurt_time > 0.0:
 		for i in 6:
 			_canvas.draw_rect(Rect2(Vector2.ONE * i * 12.0, screen - Vector2.ONE * i * 24.0), Color(0.9, 0.05, 0.02, _hurt_time * (0.55 - i * 0.08)), false, 12.0)
-	if drone.deployed:
+	if drone.deployed or player.is_driving:
 		return
 	_bar(Rect2(24, 24, 260, 18), player.health / float(player.max_health), Color(0.14, 0.75, 0.55) if player.health > 30 else Color(0.9, 0.2, 0.15))
 	_text(Vector2(24, 68), "HP %d" % player.health, 20)

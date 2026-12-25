@@ -4,11 +4,13 @@ const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
 const HUD_SCRIPT = preload("res://scripts/hud.gd")
+const VEHICLE_HUD_SCRIPT = preload("res://scripts/vehicle_hud.gd")
 const ALIMOSHO_HOUSE_SCENE = preload("res://assets/blender/Alimosho_Compound_v10.glb")
 
 var player: UrbanPlayer
 var car: UrbanCoupe
 var hud: UrbanHUD
+var vehicle_hud: VehicleHUD
 var enemies: Array[RaiderAI] = []
 var drone: ReconDrone
 var holo_map: HoloMap
@@ -146,7 +148,7 @@ func _load_materials() -> void:
 	_materials["road"] = _pbr("Road001", "Road001_1K-JPG", Vector3(10, 14, 1), 0.0, 0.94)
 	_materials["concrete"] = _pbr("Concrete036", "Concrete036_1K-JPG", Vector3(3, 5, 1), 0.0, 0.9)
 	_materials["facade"] = _pbr("Facade021A", "Facade021A_1K-JPG", Vector3(2, 3, 1), 0.05, 0.66)
-	_materials["brick"] = _pbr("Bricks061", "Bricks061_1K-JPG", Vector3(3, 3, 1), 0.0, 0.86)
+_materials["brick"] = _pbr("Bricks061", "Bricks061_1K-JPG", Vector3(3, 3, 1), 0.0, 0.86)
 	# World-space mapping keeps the ground from stretching along long slabs.
 	for key in ["road", "concrete"]:
 		_materials[key].uv1_triplanar = true
@@ -296,7 +298,7 @@ func _build_buildings() -> void:
 
 func _build_building(building_name: String, center: Vector3, width: float, depth: float, height: float, yaw: float, wall_material: Material, retail: bool, floors: int, sign_text: String, subtitle: String, sign_color: Color) -> void:
 	var root := StaticBody3D.new()
-	root.name = building_name
+root.name = building_name
 	root.position = center
 	root.rotation.y = deg_to_rad(yaw)
 	add_child(root)
@@ -415,6 +417,16 @@ func _build_street_lamp(pos: Vector3) -> void:
 	root.name = "Street_Lamp"
 	root.position = pos
 	add_child(root)
+	var lamp_collision := CollisionShape3D.new()
+	var lamp_shape := CylinderShape3D.new()
+	lamp_shape.radius = 0.12
+	lamp_shape.height = 6.0
+	lamp_collision.shape = lamp_shape
+	lamp_collision.position = Vector3(0, 3.0, 0)
+	var lamp_body := StaticBody3D.new()
+	lamp_body.name = "Street_Lamp_Collision"
+	lamp_body.add_child(lamp_collision)
+	root.add_child(lamp_body)
 	_cylinder(root, "Lamp_Post", Vector3(0, 3.0, 0), 0.095, 6.0, _materials["dark_metal"])
 	_box_mesh(root, "Lamp_Arm", Vector3(0.38, 5.65, 0.35), Vector3(0.9, 0.08, 0.08), _materials["dark_metal"])
 	_box_mesh(root, "LED_Fixture", Vector3(0.78, 5.57, 0.35), Vector3(0.46, 0.12, 0.32), _materials["warm"])
@@ -436,8 +448,18 @@ func _build_palm(pos: Vector3, height: float) -> void:
 func _build_power_pole(pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.name = "Utility_Pole"
-	root.position = pos
+root.position = pos
 	add_child(root)
+	var pole_body := StaticBody3D.new()
+	pole_body.name = "Utility_Pole_Collision"
+	var pole_collision := CollisionShape3D.new()
+	var pole_shape := CylinderShape3D.new()
+	pole_shape.radius = 0.25
+	pole_shape.height = 7.6
+	pole_collision.shape = pole_shape
+	pole_collision.position.y = 3.8
+	pole_body.add_child(pole_collision)
+	root.add_child(pole_body)
 	_cylinder(root, "Concrete_Pole", Vector3(0, 3.8, 0), 0.22, 7.6, _materials["kerb"])
 	_box_mesh(root, "Crossbar", Vector3(0, 7.0, 0), Vector3(2.8, 0.13, 0.13), _materials["dark_metal"])
 	for x in [-1, 0, 1]:
@@ -481,8 +503,23 @@ func _build_bench(pos: Vector3, yaw: float) -> void:
 		_box_mesh(root, "Bench_Support", Vector3(x, 0.8, -0.18), Vector3(0.08, 1.0, 0.08), _materials["dark_metal"])
 
 func _build_bin(pos: Vector3) -> void:
-	var root := Node3D.new()
+	var root := RigidBody3D.new()
+	root.name = "Loose_Waste_Bin"
 	root.position = pos
+	root.mass = 28.0
+	root.linear_damp = 0.22
+	root.angular_damp = 0.35
+	root.contact_monitor = true
+	root.max_contacts_reported = 6
+	root.collision_layer = Projectile.WORLD
+	root.collision_mask = Projectile.WORLD | Projectile.CAR | Projectile.PLAYER | Projectile.ENEMY
+	var collision := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.4
+	shape.height = 1.35
+	collision.shape = shape
+	collision.position.y = 0.66
+	root.add_child(collision)
 	add_child(root)
 	_cylinder(root, "Waste_Bin", Vector3(0, 0.65, 0), 0.38, 1.3, _materials["aged_metal"])
 	_cylinder(root, "Waste_Bin_Lid", Vector3(0, 1.33, 0), 0.42, 0.12, _materials["dark_metal"])
@@ -561,7 +598,7 @@ func _build_sandbags(pos: Vector3, yaw: float) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	root.rotation.y = deg_to_rad(yaw)
-	add_child(root)
+add_child(root)
 	var wall := StaticBody3D.new()
 	wall.name = "Sandbag_Collision"
 	root.add_child(wall)
@@ -711,25 +748,64 @@ func _map_blocks() -> Array:
 
 func _spawn_player() -> void:
 	player = UrbanPlayer.new()
-	player.name = "Player_Operator"
+player.name = "Player_Operator"
 	player.position = Vector3(0.3, 0.0, 15.3)
 	player.zip_lines = [ZIP_LINE]
 	add_child(player)
 
-func _spawn_car() -> void:
-	car = UrbanCoupe.new()
-	car.name = "Naija_Street_Coupe"
-	car.position = Vector3(2.9, 0.58, 13.2)
-	car.rotation.y = PI
-	car.collision_layer = Projectile.CAR
-	car.collision_mask = Projectile.WORLD | Projectile.CAR | Projectile.PLAYER | Projectile.ENEMY
-	add_child(car)
-	var shape := CollisionShape3D.new()
-	var box_shape := BoxShape3D.new()
-	box_shape.size = Vector3(1.95, 0.72, 4.15)
-	shape.shape = box_shape
-	shape.position.y = 0.47
-	car.add_child(shape)
+func _node_transform_in_ancestor(node: Node3D, ancestor: Node3D) -> Transform3D:
+	var result := Transform3D.IDENTITY
+	var current: Node3D = node
+	while current != null and current != ancestor:
+		result = current.transform * result
+		current = current.get_parent() as Node3D
+	return result
+
+func _spawn_kora_wheels(imported: Node3D, visual_root: Node3D) -> void:
+	for code in ["FL", "FR", "RL", "RR"]:
+		var tire_source := imported.find_child("TIRE_%s_MESH" % code, true, false) as MeshInstance3D
+		if tire_source == null or tire_source.mesh == null:
+			push_warning("KORA wheel mesh not found: " + code)
+			continue
+		var wheel_transform := visual_root.transform * _node_transform_in_ancestor(tire_source, visual_root)
+		wheel_transform.origin.y = -0.2
+		var wheel := VehicleWheel3D.new()
+		wheel.name = "Wheel_" + code
+		wheel.transform = wheel_transform
+		wheel.use_as_steering = code.begins_with("F")
+		wheel.use_as_traction = code.begins_with("R")
+		wheel.wheel_radius = 0.43
+		wheel.wheel_rest_length = 0.23
+		wheel.wheel_friction_slip = 1.65
+		wheel.suspension_stiffness = 38.0
+		wheel.suspension_max_force = 7800.0
+		wheel.wheel_roll_influence = 0.09
+		wheel.damping_compression = 0.36
+		wheel.damping_relaxation = 0.52
+		car.add_child(wheel)
+		var tire := MeshInstance3D.new()
+		tire.name = "Animated_Tire_" + code
+		tire.mesh = tire_source.mesh
+		tire.material_override = tire_source.get_active_material(0)
+		wheel.add_child(tire)
+		tire_source.visible = false
+		var rim_source := imported.find_child("RIM_%s_FACE" % code, true, false) as MeshInstance3D
+		if rim_source != null and rim_source.mesh != null:
+			var rim := MeshInstance3D.new()
+			rim.name = "Animated_Rim_" + code
+			rim.mesh = rim_source.mesh
+			rim.material_override = rim_source.get_active_material(0)
+			var rim_transform := visual_root.transform * _node_transform_in_ancestor(rim_source, visual_root)
+			rim.transform = wheel_transform.affine_inverse() * rim_transform
+			wheel.add_child(rim)
+			rim_source.visible = false
+		for prefix in ["WHEEL_BARREL_", "BRAKE_DISC_"]:
+			var detail := imported.find_child(prefix + code, true, false) as MeshInstance3D
+			if detail != null:
+				detail.visible = false
+
+func _spawn_procedural_car_visual() -> void:
+	# Fallback for source checkouts where the separately uploaded KORA GLB is not present.
 	var paint := _mat(Color(0.025, 0.28, 0.31), 0.72, 0.28)
 	var trim: Material = _materials["dark_metal"]
 	var glass: Material = _materials["glass"]
@@ -742,16 +818,9 @@ func _spawn_car() -> void:
 	_box_mesh(car, "Roof", Vector3(0, 1.34, 0.02), Vector3(1.62, 0.14, 1.72), paint)
 	_box_mesh(car, "Front_Bumper", Vector3(0, 0.2, -2.08), Vector3(1.98, 0.22, 0.16), trim)
 	_box_mesh(car, "Rear_Bumper", Vector3(0, 0.2, 2.08), Vector3(1.98, 0.22, 0.16), trim)
-	_box_mesh(car, "Front_Grille", Vector3(0, 0.47, -2.06), Vector3(0.75, 0.25, 0.05), trim)
 	for x in [-0.66, 0.66]:
 		_box_mesh(car, "LED_Headlight", Vector3(x, 0.64, -2.075), Vector3(0.42, 0.16, 0.045), _materials["warm"])
 		_box_mesh(car, "Tail_Light", Vector3(x, 0.65, 2.075), Vector3(0.39, 0.18, 0.045), _mat(Color(0.7, 0.06, 0.07)))
-		_box_mesh(car, "Side_Mirror", Vector3(x * 1.35, 1.08, -0.52), Vector3(0.2, 0.16, 0.23), trim)
-		_box_mesh(car, "Door_Handle", Vector3(x * 1.02, 0.78, 0.18), Vector3(0.035, 0.055, 0.28), wheel_material)
-		_box_mesh(car, "Side_Skirt", Vector3(x * 1.0, 0.28, 0), Vector3(0.08, 0.15, 2.1), trim)
-	_box_mesh(car, "Dashboard", Vector3(0, 0.84, -0.68), Vector3(1.35, 0.22, 0.35), trim)
-	_box_mesh(car, "Driver_Seat", Vector3(-0.38, 0.88, 0.4), Vector3(0.56, 0.62, 0.54), rubber)
-	_box_mesh(car, "Passenger_Seat", Vector3(0.38, 0.88, 0.4), Vector3(0.56, 0.62, 0.54), rubber)
 	for wheel_x in [-0.95, 0.95]:
 		for wheel_z in [-1.28, 1.28]:
 			var wheel := VehicleWheel3D.new()
@@ -761,16 +830,9 @@ func _spawn_car() -> void:
 			wheel.wheel_rest_length = 0.23
 			wheel.use_as_steering = wheel_z < 0
 			wheel.use_as_traction = wheel_z > 0
-			wheel.wheel_friction_slip = 1.45
-			wheel.suspension_stiffness = 34.0
-			wheel.suspension_max_force = 6000.0
-			wheel.wheel_roll_influence = 0.12
 			car.add_child(wheel)
-			var visual := Node3D.new()
-			visual.name = "Wheel_Visual"
-			wheel.add_child(visual)
 			var tire := CylinderMesh.new()
-			tire.radial_segments = 14
+			tire.radial_segments = 18
 			tire.top_radius = 0.38
 			tire.bottom_radius = 0.38
 			tire.height = 0.24
@@ -778,9 +840,9 @@ func _spawn_car() -> void:
 			tire_mesh.mesh = tire
 			tire_mesh.rotation.z = PI * 0.5
 			tire_mesh.material_override = rubber
-			visual.add_child(tire_mesh)
+			wheel.add_child(tire_mesh)
 			var rim := CylinderMesh.new()
-			rim.radial_segments = 10
+			rim.radial_segments = 14
 			rim.top_radius = 0.22
 			rim.bottom_radius = 0.22
 			rim.height = 0.255
@@ -788,14 +850,55 @@ func _spawn_car() -> void:
 			rim_mesh.mesh = rim
 			rim_mesh.rotation.z = PI * 0.5
 			rim_mesh.material_override = wheel_material
-			visual.add_child(rim_mesh)
-	car.set_paint(paint)
+			wheel.add_child(rim_mesh)
+
+func _spawn_car() -> void:
+	car = UrbanCoupe.new()
+	car.name = "KORA_A9_GT"
+	car.position = Vector3(2.9, 0.58, 13.2)
+	car.rotation.y = PI
+	car.collision_layer = Projectile.CAR
+	car.collision_mask = Projectile.WORLD | Projectile.CAR | Projectile.PLAYER | Projectile.ENEMY
+	# Three overlapping convex-safe boxes protect the nose, cabin and rear diffuser.
+	var collider := CollisionShape3D.new()
+	var body_shape := BoxShape3D.new()
+	body_shape.size = Vector3(2.32, 1.72, 5.0)
+	collider.shape = body_shape
+	collider.position = Vector3(0.0, 0.43, 0.0)
+	car.add_child(collider)
+	for bumper_z in [-2.43, 2.43]:
+		var bumper := CollisionShape3D.new()
+		var bumper_shape := BoxShape3D.new()
+		bumper_shape.size = Vector3(2.28, 0.38, 0.24)
+		bumper.shape = bumper_shape
+		bumper.position = Vector3(0.0, 0.28, bumper_z)
+		car.add_child(bumper)
+	var vehicle_path := "res://assets/vehicles/KORA_A9_GT.glb"
+	if ResourceLoader.exists(vehicle_path):
+		var packed := load(vehicle_path) as PackedScene
+		if packed != null:
+			var visual_root := Node3D.new()
+			visual_root.name = "KORA_A9_GT_Visual"
+			visual_root.rotation.y = PI
+			visual_root.position.y = -0.43
+			car.add_child(visual_root)
+			var imported := packed.instantiate() as Node3D
+			visual_root.add_child(imported)
+			_spawn_kora_wheels(imported, visual_root)
+			car.bind_thruster_meshes(visual_root)
+		else:
+			push_warning("KORA A9 GT GLB was found but Godot could not load it; using fallback car mesh.")
+			_spawn_procedural_car_visual()
+	else:
+		push_warning("KORA_A9_GT.glb is not in res://assets/vehicles; using fallback car mesh.")
+		_spawn_procedural_car_visual()
+	add_child(car)
 	player.vehicle = car
 
 func _spawn_enemies() -> void:
 	_spawn_enemy("Raider_Alpha", Vector3(-4.3, 0, -17.0), false)
 	_spawn_enemy("Raider_Bravo", Vector3(4.8, 0, -22), false)
-	_spawn_enemy("Raider_Charlie", Vector3(-3.8, 0, -34), false)
+_spawn_enemy("Raider_Charlie", Vector3(-3.8, 0, -34), false)
 	_spawn_enemy("WARLORD_District_Boss", Vector3(0, 0, -48), true)
 
 func _spawn_enemy(enemy_name: String, pos: Vector3, boss: bool) -> void:
@@ -825,6 +928,13 @@ func _spawn_hud() -> void:
 	hud.holo_map = holo_map
 	hud.enemies = enemies
 	add_child(hud)
+	vehicle_hud = VEHICLE_HUD_SCRIPT.new()
+	vehicle_hud.name = "Vehicle_HUD"
+	vehicle_hud.player = player
+	vehicle_hud.vehicle = car
+	vehicle_hud.enemies = enemies
+	add_child(vehicle_hud)
+	car.impact_registered.connect(vehicle_hud.show_impact)
 	player.health_changed.connect(_on_player_health_changed)
 	car.condition_changed.connect(_on_car_condition_changed)
 	car.vehicle_disabled.connect(func(): hud.show_toast("VEHICLE DISABLED - ENGINE DAMAGED", 2.0))
@@ -838,4 +948,3 @@ func _on_player_health_changed(current: int, _maximum: int) -> void:
 
 func _on_car_condition_changed(current: float, _maximum: float) -> void:
 	if current <= 25.0 and current > 0.0:
-		hud.show_toast("VEHICLE DAMAGE CRITICAL", 0.7)

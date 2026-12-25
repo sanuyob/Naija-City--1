@@ -105,6 +105,7 @@ func _run() -> void:
 	await test_enemy_ai()
 	await test_drone()
 	await test_life_and_vehicle()
+	await test_vehicle_systems()
 	await test_parkour()
 	await test_melee()
 	await test_performance()
@@ -147,7 +148,7 @@ func test_fire() -> void:
 	touch(1, pad.centre_of("fire"), true)
 	await frames(60)
 	check(player.global_position.distance_to(start) > 1.5 and player.ammo < ammo, "steer with one thumb and fire with the other", "moved %.1f m, fired %d" % [player.global_position.distance_to(start), ammo - player.ammo])
-	touch(1, pad.centre_of("fire"), false)
+touch(1, pad.centre_of("fire"), false)
 	touch(0, Vector2(180, 540), false)
 
 	await frames(60)
@@ -297,7 +298,7 @@ func test_enemy_ai() -> void:
 
 	await load_game(false)
 	park_others(0)
-	player.global_position = Vector3(30, 0.1, 55)
+player.global_position = Vector3(30, 0.1, 55)
 	enemy = place_enemy(0, Vector3(0, 0.05, 36), 0.0)
 	enemy._wait = 100.0
 	await frames(30)
@@ -447,7 +448,49 @@ func follow(limit := 240) -> Array:
 	return seen
 
 func at_text() -> String:
-	return str(player.global_position.snapped(Vector3.ONE * 0.01))
+return str(player.global_position.snapped(Vector3.ONE * 0.01))
+
+func test_vehicle_systems() -> void:
+	print("\n== KORA GT hyperdrive, power and collision ==")
+	await load_game()
+	var car: UrbanCoupe = game.get("car")
+	car.driver = player
+	car.set_controls(1.0, 0.0, false)
+	car.set_thrust_pressed(true)
+	await frames(30)
+	check(car.is_thruster_active(), "THRUST engages the twin ion systems")
+	check(car.thruster_energy < 100.0 and car.thruster_temperature > 22.0, "thrust drains energy and heats the system")
+	car.set_thrust_pressed(false)
+	var boost_before: float = car.boost_energy
+	car.set_boost_pressed(true)
+	await frames(8)
+	check(car.boost_energy < boost_before, "BOOST consumes its separate energy reserve")
+	car.set_boost_pressed(false)
+	var nitro_before: float = car.nitro_energy
+	car.activate_nitro()
+	await frames(8)
+	check(car.nitro_active and car.nitro_energy < nitro_before, "NITRO engages and drains independently")
+	car.nitro_active = false
+	car.set_drift_pressed(true)
+	await frames(2)
+	check(car.drift_pressed, "DRIFT toggles the low-grip rear axle mode")
+	car.set_drift_pressed(false)
+	car.set_autopilot_target(car.global_position - car.global_basis.z * 80.0)
+	car.toggle_autopilot()
+	check(car.autopilot_enabled, "AUTOPILOT engages on a real world-space target")
+	car.toggle_autopilot()
+
+	var target: RaiderAI = game.enemies[0]
+	target.process_mode = Node.PROCESS_MODE_DISABLED
+	target.health = 100
+	target.global_position = car.global_position + Vector3(0.0, 0.0, 2.2)
+	var hp_before: int = target.health
+	var condition_before: float = car.condition
+	car._last_impact_time = -10.0
+	car._speed_before_impact = 20.0
+	car._on_body_entered(target)
+	check(target.health < hp_before, "a fast car impact damages a raider")
+	check(car.condition < condition_before, "a hard impact damages vehicle integrity")
 
 func test_parkour() -> void:
 	print("\n== Parkour ==")
@@ -555,7 +598,7 @@ func test_parkour() -> void:
 
 	await start_at(Vector3(0.5, 0.05, 37.0))
 	player.sprint_toggle = true
-	stick(0, Vector2(0, -1))
+stick(0, Vector2(0, -1))
 	while player.global_position.z < 39.8:
 		await frames(1)
 	await tap("slide")
@@ -705,7 +748,7 @@ func test_melee() -> void:
 	enemy.fighter.telegraphed("uppercut")
 	await step_dummy(enemy, 75)
 	check(player.health == 100 - 24 and player.fighter.state == "down", "an uppercut knocks you down", "%d %s" % [player.health, player.fighter.state])
-	await frames(120)
+await frames(120)
 	check(player.fighter.state == "", "and you get back up")
 
 	enemy = await duel()

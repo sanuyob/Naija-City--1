@@ -35,8 +35,14 @@ func _ready() -> void:
 	_add("block", "BLOCK", Vector2(-300, -366), 46, Color(0.2, 0.3, 0.55), "brawl")
 	_add("gfx", "GFX", Vector2(-290, -650), 30, slate, "foot")
 	_add("car", "CAR", Vector2(-390, -76), 44, teal, "car")
-	_add("exit_car", "EXIT", Vector2(-84, -298), 46, teal, "driving")
-	_add("brake", "BRAKE", Vector2(-128, -138), 76, slate, "driving")
+	_add("exit_car", "EXIT", Vector2(-104, -430), 44, teal, "driving")
+	_add("brake", "BRAKE", Vector2(-430, -126), 54, slate, "driving")
+	_add("thrust", "THRUST", Vector2(-116, -142), 78, Color(0.82, 0.10, 0.18), "driving")
+	_add("boost", "BOOST", Vector2(-276, -142), 62, Color(0.08, 0.58, 0.28), "driving")
+	_add("nitro", "NITRO", Vector2(-286, -302), 54, Color(0.90, 0.42, 0.06), "driving")
+	_add("drift", "DRIFT", Vector2(-430, -294), 52, Color(0.06, 0.42, 0.90), "driving")
+	_add("camera", "CAMERA", Vector2(-432, -452), 42, Color(0.06, 0.36, 0.70), "driving")
+	_add("autopilot", "AUTO", Vector2(-286, -455), 44, Color(0.43, 0.15, 0.82), "driving")
 	_add("scan", "SCAN", Vector2(-128, -138), 76, teal, "drone")
 	_add("up", "UP", Vector2(-84, -318), 48, slate, "drone")
 	_add("down", "DOWN", Vector2(-290, -86), 48, slate, "drone")
@@ -46,7 +52,32 @@ func _ready() -> void:
 func _add(id: String, label: String, from: Vector2, radius: float, colour: Color, group: String) -> void:
 	buttons[id] = {"label": label, "from": from, "radius": float(radius), "colour": colour, "group": group, "down": 0, "lit": false}
 
+func control_scale() -> float:
+	return clampf(minf(size.x / 1280.0, size.y / 720.0), 0.5, 1.15)
+
+func steering_center() -> Vector2:
+	return _stick_origin if _stick_finger >= 0 else Vector2(size.x * 0.14, size.y * 0.77)
+
+func steering_radius() -> float:
+	return 108.0 * control_scale()
+
+func radius_of(id: String) -> float:
+	var base: float = buttons[id].radius
+	return base * control_scale() if buttons[id].group == "driving" else base
+
 func centre_of(id: String) -> Vector2:
+	if buttons[id].group == "driving":
+		var positions := {
+			"exit_car": Vector2(size.x * 0.95, size.y * 0.47),
+			"camera": Vector2(size.x * 0.66, size.y * 0.38),
+			"autopilot": Vector2(size.x * 0.80, size.y * 0.38),
+			"drift": Vector2(size.x * 0.66, size.y * 0.60),
+			"nitro": Vector2(size.x * 0.80, size.y * 0.60),
+			"brake": Vector2(size.x * 0.66, size.y * 0.82),
+			"boost": Vector2(size.x * 0.78, size.y * 0.80),
+			"thrust": Vector2(size.x * 0.91, size.y * 0.80)
+		}
+		return positions[id]
 	var from: Vector2 = buttons[id].from
 	return size + from
 
@@ -66,7 +97,7 @@ func set_groups(value: Array) -> void:
 
 func _button_at(point: Vector2) -> String:
 	for id in buttons:
-		if groups.has(buttons[id].group) and point.distance_to(centre_of(id)) <= buttons[id].radius * 1.12:
+		if groups.has(buttons[id].group) and point.distance_to(centre_of(id)) <= radius_of(id) * (1.18 if id in ["thrust", "boost", "brake"] else 1.12):
 			return id
 	return ""
 
@@ -101,13 +132,13 @@ func _press(finger: int, point: Vector2) -> void:
 
 func _drag(finger: int, point: Vector2, relative: Vector2) -> void:
 	if finger == _stick_finger:
-		stick = ((point - _stick_origin) / STICK_RADIUS).limit_length(1.0)
+		stick = ((point - _stick_origin) / (STICK_RADIUS * control_scale())).limit_length(1.0)
 		queue_redraw()
 	elif _fingers.has(finger):
 		# Dragging from FIRE or SCAN keeps aiming, like other mobile shooters.
 		var id: String = _fingers[finger]
 		if id == "" or id == "fire" or id == "scan":
-			looked.emit(relative)
+looked.emit(relative)
 
 func _release(finger: int) -> void:
 	if finger == _stick_finger:
@@ -136,7 +167,25 @@ func _notification(what: int) -> void:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
-	if not groups.has("victory"):
+	if groups.has("driving"):
+		# Separate steering wheel: scales to 360px-tall phone landscapes without covering the gauges.
+		var ui := control_scale()
+		var base := steering_center()
+		var radius := steering_radius()
+		draw_circle(base, radius, Color(0.015, 0.045, 0.075, 0.34))
+		draw_arc(base, radius, 0.0, TAU, 72, Color(0.12, 0.86, 1.0, 0.76), 3.5 * ui, true)
+		draw_arc(base, radius - 9.0 * ui, -PI * 0.82, PI * 0.82, 64, Color(0.26, 0.52, 1.0, 0.34), 2.0 * ui, true)
+		var turn := stick.x * 0.9
+		draw_set_transform(base, turn, Vector2.ONE * ui)
+		draw_circle(Vector2.ZERO, 56.0, Color(0.035, 0.095, 0.15, 0.48))
+		draw_arc(Vector2.ZERO, 53.0, 0.0, TAU, 64, Color(0.73, 0.91, 1.0, 0.84), 6.0, true)
+		draw_line(Vector2(-48, 0), Vector2(-18, 12), Color(0.75, 0.93, 1.0, 0.9), 7.0)
+		draw_line(Vector2(48, 0), Vector2(18, 12), Color(0.75, 0.93, 1.0, 0.9), 7.0)
+		draw_line(Vector2(0, -50), Vector2(0, -14), Color(0.75, 0.93, 1.0, 0.9), 8.0)
+		draw_circle(Vector2.ZERO, 12.0, Color(0.18, 0.76, 0.95, 0.95))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_string(font, base + Vector2(-45, radius + 22.0 * ui), "STEER", HORIZONTAL_ALIGNMENT_CENTER, 90.0 * ui, maxi(10, int(15.0 * ui)), Color(0.80, 0.95, 1.0, 0.85))
+	elif not groups.has("victory"):
 		var base := _stick_origin if _stick_finger >= 0 else Vector2(176, size.y - 168)
 		draw_circle(base, STICK_RADIUS, Color(0.02, 0.06, 0.08, 0.38))
 		draw_arc(base, STICK_RADIUS, 0.0, TAU, 64, Color(0.75, 0.92, 0.95, 0.5), 2.5, true)
@@ -148,11 +197,11 @@ func _draw() -> void:
 		var at := centre_of(id)
 		var active: bool = button.down > 0 or button.lit
 		var colour: Color = button.colour.lightened(0.3) if active else button.colour
-		var radius: float = button.radius * (0.93 if button.down > 0 else 1.0)
+		var radius: float = radius_of(id) * (0.93 if button.down > 0 else 1.0)
 		draw_circle(at, radius, Color(colour, 0.92 if active else 0.68))
 		draw_arc(at, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.95 if active else 0.55), 3.0, true)
 		var lines: PackedStringArray = button.label.split("\n")
-		var text_size := 26 if radius > 60.0 else 17
+		var text_size := maxi(11, int((26.0 if radius > 60.0 else 17.0) * control_scale())) if button.group == "driving" else (26 if radius > 60.0 else 17)
 		for i in lines.size():
 			var y := at.y + text_size * 0.36 + (i - (lines.size() - 1) * 0.5) * (text_size + 2)
 			draw_string(font, Vector2(at.x - radius, y), lines[i], HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, text_size, Color.WHITE)
