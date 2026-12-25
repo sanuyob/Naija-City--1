@@ -1,0 +1,60 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "Heavy brute",
+  "newFace": 1703,
+  "params": {
+    "name": "Kola",
+    "seed": 17032026,
+    "gender": 1,
+    "ageYears": 42,
+    "muscle": 0.88,
+    "weight": 0.78,
+    "height": 0.59,
+    "proportions": 0.47,
+    "attractiveness": 0.3,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#ffffff",
+    "eyes": "blackbrown",
+    "hair": "skin_cut",
+    "hairSides": "skin",
+    "hairline": "natural",
+    "hairColor": "#120f0e",
+    "facialHair": "goatee",
+    "beardColor": "#17110f",
+    "outfit": "none",
+    "top": "oversized_tee",
+    "jacket": "biker_vest",
+    "bottom": "cargo_pants",
+    "shoes": "combat_boots",
+    "hat": "none",
+    "accessories": [
+      "tactical_vest",
+      "utility_belt",
+      "gloves"
+    ],
+    "garmentStyles": {
+      "oversized_tee": {
+        "pattern": "jersey",
+        "color": "#2d2825"
+      },
+      "cargo_pants": {
+        "pattern": "solid",
+        "color": "#3b3d34"
+      }
+    },
+    "rig": "game",
+    "detail": "high",
+    "faceBones": true,
+    "faceShapes": true,
+    "speechShapes": false,
+    "expression": "angry",
+    "teeth": "teeth_shape01",
+    "tongue": true,
+    "weapon": "none"
+  }
+}

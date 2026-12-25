@@ -1,0 +1,61 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Security Guard",
+  "newFace": 311,
+  "params": {
+    "name": "Bala",
+    "seed": 3112026,
+    "gender": 1,
+    "ageYears": 38,
+    "muscle": 0.76,
+    "weight": 0.62,
+    "height": 0.55,
+    "proportions": 0.52,
+    "attractiveness": 0.43,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#ffffff",
+    "eyes": "blackbrown",
+    "hair": "buzz",
+    "hairSides": "skin",
+    "hairline": "natural",
+    "hairColor": "#120e0d",
+    "facialHair": "full_beard",
+    "beardColor": "#17110f",
+    "outfit": "none",
+    "top": "fatigue_shirt",
+    "jacket": "biker_vest",
+    "bottom": "fatigue_pants",
+    "shoes": "combat_boots",
+    "hat": "none",
+    "accessories": [
+      "tactical_vest",
+      "utility_belt",
+      "gloves"
+    ],
+    "garmentStyles": {
+      "fatigue_shirt": {
+        "pattern": "khaki",
+        "color": "#4a513d",
+        "color2": "#303b2d"
+      },
+      "fatigue_pants": {
+        "pattern": "khaki",
+        "color": "#3c4633"
+      }
+    },
+    "rig": "game",
+    "detail": "high",
+    "faceBones": true,
+    "faceShapes": true,
+    "speechShapes": false,
+    "expression": "angry",
+    "teeth": "teeth_shape02",
+    "tongue": true,
+    "weapon": "none"
+  }
+}

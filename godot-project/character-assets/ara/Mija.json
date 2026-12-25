@@ -1,0 +1,64 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Soldier",
+  "newFace": 2026,
+  "params": {
+    "name": "Mija",
+    "seed": 20261225,
+    "gender": 1,
+    "ageYears": 25,
+    "muscle": 0.66,
+    "weight": 0.43,
+    "height": 0.62,
+    "proportions": 0.58,
+    "attractiveness": 0.7,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "young_african_male",
+    "skinTint": "#ffffff",
+    "eyes": "darkbrown",
+    "hair": "crop_taper",
+    "hairSides": "skin",
+    "hairline": "straight",
+    "hairColor": "#15110e",
+    "facialHair": "short_beard",
+    "beardColor": "#15110e",
+    "browShave": "none",
+    "outfit": "none",
+    "top": "techwear_jacket",
+    "jacket": "biker_vest",
+    "bottom": "cargo_pants",
+    "shoes": "combat_boots",
+    "hat": "none",
+    "accessories": [
+      "tactical_vest",
+      "utility_belt",
+      "watch",
+      "earpiece",
+      "gloves"
+    ],
+    "garmentStyles": {
+      "techwear_jacket": {
+        "pattern": "techwear",
+        "color": "#20292d",
+        "color2": "#111719"
+      },
+      "cargo_pants": {
+        "pattern": "solid",
+        "color": "#394338"
+      }
+    },
+    "rig": "game",
+    "detail": "high",
+    "faceBones": true,
+    "faceShapes": true,
+    "speechShapes": true,
+    "expression": "determined",
+    "teeth": "teeth_shape03",
+    "tongue": true,
+    "weapon": "none"
+  }
+}

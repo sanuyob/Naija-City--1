@@ -50,6 +50,56 @@ jobs:
             echo "Generated GLB source assets are already committed."
           fi
 
+      - name: Set up Node for Ara 3D Gen
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Cache Ara 3D Gen character data
+        uses: actions/cache@v4
+        with:
+          path: .ara3d-cache
+          key: ara3d-data-${{ runner.os }}-0.34.0
+
+      - name: Generate real Nigerian character GLBs (Ara 3D Gen)
+        shell: bash
+        env:
+          ARA3D_VERSION: 0.34.0
+          ARA3D_CACHE: ${{ github.workspace }}/.ara3d-cache
+          ARA3D_TELEMETRY: '0'
+        run: |
+          set -euo pipefail
+          mkdir -p godot-project/assets/characters/ara
+          npx -y "ara3d@$ARA3D_VERSION" export \
+            --params godot-project/character-assets/ara/Mija.json \
+            --params godot-project/character-assets/ara/Enemy_Bala.json \
+            --params godot-project/character-assets/ara/Enemy_Tunde.json \
+            --params godot-project/character-assets/ara/Enemy_Kola.json \
+            --formats glb --detail low \
+            --animations idle,locomotion,actions,combat,reactions,shooter \
+            --out godot-project/assets/characters/ara
+          for name in Mija Bala Tunde Kola; do
+            test -s "godot-project/assets/characters/ara/$name.glb"
+          done
+
+      - name: Package downloadable Ara character models
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACK="/tmp/naija-city-ara-characters"
+          mkdir -p "$PACK/recipes" "$PACK/models"
+          cp godot-project/character-assets/ara/*.json "$PACK/recipes/"
+          cp godot-project/assets/characters/ara/*.glb "$PACK/models/"
+          cp godot-project/character-assets/ara/README.md "$PACK/README.md"
+          (cd "$PACK" && zip -qr "$GITHUB_WORKSPACE/Naija-City-Ara-Characters-2K.zip" .)
+
+      - name: Upload downloadable Ara character pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: Naija-City-Ara-Characters-2K
+          path: Naija-City-Ara-Characters-2K.zip
+          compression-level: 0
+          retention-days: 90
       - name: Install Godot 4.8 stable
         shell: bash
         run: |
@@ -95,6 +145,9 @@ jobs:
           test -s godot-project/assets/blender/Alimosho_Compound_v10.glb
           test -s godot-project/assets/models/Naija_Operator.glb
           test -s godot-project/assets/models/Naija_Raider.glb
+          for name in Mija Bala Tunde Kola; do
+            test -s "godot-project/assets/characters/ara/$name.glb"
+          done
           test -s godot-project/assets/navigation/urban_district_navigation.tres
           "$GODOT" --headless --editor --path godot-project --quit
 

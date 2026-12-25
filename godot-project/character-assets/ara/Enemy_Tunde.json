@@ -1,0 +1,61 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Gangster",
+  "newFace": 902,
+  "params": {
+    "name": "Tunde",
+    "seed": 9022026,
+    "gender": 1,
+    "ageYears": 29,
+    "muscle": 0.62,
+    "weight": 0.39,
+    "height": 0.69,
+    "proportions": 0.58,
+    "attractiveness": 0.45,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "young_african_male",
+    "skinTint": "#ffffff",
+    "eyes": "darkbrown",
+    "hair": "waves",
+    "hairSides": "skin",
+    "hairline": "straight",
+    "hairColor": "#14100e",
+    "facialHair": "mustache_stubble",
+    "beardColor": "#17110e",
+    "outfit": "none",
+    "top": "techwear_jacket",
+    "jacket": "none",
+    "bottom": "techwear_pants",
+    "shoes": "sneakers",
+    "hat": "none",
+    "accessories": [
+      "crossed_straps",
+      "utility_belt",
+      "earpiece"
+    ],
+    "garmentStyles": {
+      "techwear_jacket": {
+        "pattern": "techwear",
+        "color": "#303238",
+        "color2": "#14161a"
+      },
+      "techwear_pants": {
+        "pattern": "solid",
+        "color": "#25282b"
+      }
+    },
+    "rig": "game",
+    "detail": "high",
+    "faceBones": true,
+    "faceShapes": true,
+    "speechShapes": false,
+    "expression": "determined",
+    "teeth": "teeth_shape03",
+    "tongue": true,
+    "weapon": "none"
+  }
+}

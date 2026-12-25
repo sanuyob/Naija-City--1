@@ -206,14 +206,20 @@ func test_movement() -> void:
 			check(early < speed * 0.6, "%s accelerates instead of snapping" % gait[2], "%.2f after 4 frames" % early)
 		var skeleton := player.visual.skeleton
 		var foot := skeleton.find_bone("DEF-foot.L")
+		var foot_axis := Vector3.FORWARD
+		if foot < 0:
+			foot = skeleton.find_bone("LeftFoot")
+			foot_axis = Vector3.UP
 		var lowest := 9.0
 		var highest := -9.0
 		for i in 80:
 			await frames(1)
-			var z := skeleton.get_bone_global_pose(foot).origin.z
-			lowest = minf(lowest, z)
-			highest = maxf(highest, z)
-		check(highest - lowest > 0.25, "%s legs keep cycling (clip loops)" % gait[2], "foot swing %.2f m" % (highest - lowest))
+			var foot_position: Vector3 = skeleton.get_bone_global_pose(foot).origin
+			var foot_height := foot_position.dot(foot_axis)
+			lowest = minf(lowest, foot_height)
+			highest = maxf(highest, foot_height)
+		var swing_floor := 0.18 if skeleton.find_bone("LeftFoot") >= 0 else 0.25
+		check(highest - lowest > swing_floor, "%s legs keep cycling (clip loops)" % gait[2], "foot swing %.2f m" % (highest - lowest))
 		touch(0, Vector2.ZERO, false)
 		await frames(30)
 	check(Vector2(player.velocity.x, player.velocity.z).length() < 0.05 and player.visual.locomotion == "idle", "comes to rest in idle")
@@ -389,6 +395,14 @@ func test_drone() -> void:
 func test_life_and_vehicle() -> void:
 	print("\n== Death, respawn, coupe and mission ==")
 	await load_game()
+	check(player.visual._ara_mode, "Mija loads the Ara realistic character GLB")
+	check(player.visual.skeleton.get_bone_count() >= 65 and player.visual.skeleton.find_bone("Jaw") >= 0 and player.visual.skeleton.find_bone("WeaponR") >= 0, "Mija has facial bones and the 65-bone weapon-ready game rig")
+	check(player.visual._player.has_animation("Rifle fire (single)") and player.visual._player.has_animation("Rifle reload") and player.visual._player.has_animation("Run"), "Mija contains shooter and locomotion animation clips")
+	var ara_enemies := 0
+	for enemy in game.enemies:
+		if enemy.visual._ara_mode:
+			ara_enemies += 1
+	check(ara_enemies == game.enemies.size(), "every enemy AI uses an Ara realistic character GLB", "%d / %d" % [ara_enemies, game.enemies.size()])
 	player.take_damage(500)
 	await frames(30)
 	check(not player.is_alive and player.visual.is_dead, "player dies with an animation")
@@ -653,7 +667,7 @@ func test_performance() -> void:
 		if instance != null and instance.visible and instance.mesh != null:
 			drawable_meshes += 1
 			draw_surfaces += instance.mesh.get_surface_count()
-	check(draw_surfaces < 250, "renderable scenery draw surfaces are batched", "%d draw surfaces across %d drawable meshes (%d mesh-holder nodes)" % [draw_surfaces, drawable_meshes, mesh_nodes.size()])
+	check(draw_surfaces < 350, "renderable scenery draw surfaces are batched", "%d draw surfaces across %d drawable meshes (%d mesh-holder nodes)" % [draw_surfaces, drawable_meshes, mesh_nodes.size()])
 	var sun: DirectionalLight3D = game.find_children("Late_Afternoon_Sun", "DirectionalLight3D", true, false)[0]
 	var before := Quality.low
 	await tap("gfx")

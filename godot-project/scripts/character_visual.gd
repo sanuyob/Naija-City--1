@@ -43,11 +43,18 @@ var _speed_scale := 1.0
 var _gear_parts := {}
 var _gun_parts: Array = []
 static var _blob_material: StandardMaterial3D
+var _ara_mode: bool = false
+var _ara_model: Node3D
+var _gun_parent: Node3D
+var _current_animation: String = ""
+var _ara_pose_override: bool = false
 
 func _init(palette: String = "operator") -> void:
 	palette_name = palette
 
 func _ready() -> void:
+	if _ready_ara_character():
+		return
 	var model := MODEL.instantiate() as Node3D
 	model.rotation.y = PI
 	add_child(model)
@@ -64,7 +71,148 @@ func _ready() -> void:
 	skeleton.add_child(_modifier)
 	_build_tree(model)
 	_build_gun()
-	skeleton.skeleton_updated.connect(_place_gun)
+	if not _ara_mode:
+		skeleton.skeleton_updated.connect(_place_gun)
+
+# -------------------------------------------------------- Ara 3D Gen characters
+
+func _ara_character_path() -> String:
+	if palette_name == "operator":
+		return "res://assets/characters/ara/Mija.glb"
+	if palette_name == "warlord":
+		return "res://assets/characters/ara/Kola.glb"
+	var variants := ["Bala", "Tunde", "Kola"]
+	var picked: String = variants[randi_range(0, variants.size() - 1)]
+	return "res://assets/characters/ara/%s.glb" % picked
+
+func _ready_ara_character() -> bool:
+	var path := _ara_character_path()
+	if not ResourceLoader.exists(path):
+		return false
+	var packed := load(path) as PackedScene
+	if packed == null:
+		push_warning("Ara character GLB could not be loaded: " + path)
+		return false
+	_ara_mode = true
+	_ara_model = packed.instantiate() as Node3D
+	_ara_model.name = "Ara_Realistic_Human"
+	_ara_model.rotation.y = PI
+	_ara_model.scale = Vector3.ONE * 0.9
+	add_child(_ara_model)
+	var animation_players := _ara_model.find_children("*", "AnimationPlayer", true, false)
+	var skeletons := _ara_model.find_children("*", "Skeleton3D", true, false)
+	if animation_players.is_empty() or skeletons.is_empty():
+		push_warning("Ara character is missing its animation player or skeleton: " + path)
+		_ara_model.queue_free()
+		_ara_mode = false
+		return false
+	_player = animation_players[0] as AnimationPlayer
+	skeleton = skeletons[0] as Skeleton3D
+	_modifier = AIM_MODIFIER.new()
+	skeleton.add_child(_modifier)
+	var weapon_socket := skeleton.find_bone("WeaponR")
+	if weapon_socket >= 0:
+		var attachment := BoneAttachment3D.new()
+		attachment.name = "Weapon_Attachment"
+		attachment.bone_name = "WeaponR"
+		skeleton.add_child(attachment)
+		_gun_parent = attachment
+	else:
+		_gun_parent = _ara_model
+	_build_gun()
+	_set_ara_looping_animations()
+	_add_blob_shadow()
+	_current_animation = ""
+	_play_ara_animation("Idle", true, 0.12)
+	return true
+
+func _set_ara_looping_animations() -> void:
+	var looping := ["Idle", "Fighting stance", "Walk", "Walk backwards", "Run", "Run leaning left", "Run leaning right", "Strafe left", "Strafe right", "Slouch walk", "Crouch aim idle", "Crouch walk (aiming)", "Rifle idle (low ready)", "Rifle aim idle", "Rifle walk (aiming)", "Rifle walk back (aiming)", "Rifle run", "Rifle sprint", "Rifle strafe left (aiming)", "Rifle strafe right (aiming)", "Pistol idle (low ready)", "Pistol aim", "Pistol walk", "Pistol run", "Pistol sprint", "Cover idle"]
+	for clip in looping:
+		if _player.has_animation(clip):
+			_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+
+func _ara_clip_name(clip: String) -> String:
+	var aliases := {
+		"Punch_Jab": "Punch",
+		"Punch_Cross": "Punch combo (jab_ cross_ hook)",
+		"Punch_Enter": "Fighting stance",
+		"Hit_Chest": "Hit from front",
+		"Hit_Head": "Shot in the head",
+		"Melee_Hook": "Punch combo (jab_ cross_ hook)",
+		"Melee_Knee": "Front kick",
+		"Melee_Uppercut": "Punch",
+		"Hit_Knockback": "Knockdown",
+		"KipUp": "Get up (from back)",
+		"StepUp": "Jump",
+		"SafetyVault": "Forward roll",
+		"ClimbUp_1m": "Get up (from front)",
+		"ClimbUp_2m": "Get up (from front)",
+		"Slide_Start": "Running slide",
+		"Slide_Loop": "Running slide",
+		"Slide_Exit": "Running slide",
+		"WallRun_L_Loop": "Run",
+		"WallRun_R_Loop": "Run",
+		"Roll": "Forward roll"
+	}
+	if aliases.has(clip):
+		return aliases[clip]
+	return clip
+
+func _play_ara_animation(clip: String, restart: bool = false, blend: float = 0.14) -> void:
+	if not _ara_mode or _player == null:
+		return
+	var resolved := _ara_clip_name(clip)
+	if not _player.has_animation(resolved):
+		resolved = "Idle" if _player.has_animation("Idle") else _player.get_animation_list()[0]
+	if not restart and _current_animation == resolved and _player.is_playing():
+		return
+	_current_animation = resolved
+	_player.play(resolved, blend, _speed_scale)
+
+func _ara_animate_motion(body: Node3D, velocity: Vector3, aim_yaw: float, pitch: float, aiming: bool, crouched: bool, grounded: bool, delta: float) -> void:
+	var planar := Vector2(velocity.x, velocity.z)
+	var speed := planar.length()
+	var moving := speed > 0.2
+	var face := body.rotation.y
+	var backwards := false
+	if moving:
+		face = atan2(-velocity.x, -velocity.z)
+		if aiming and absf(wrapf(aim_yaw - face, -PI, PI)) > 1.75:
+			face += PI
+			backwards = true
+	elif aiming:
+		face = aim_yaw
+	body.rotation.y = lerp_angle(body.rotation.y, face, minf(1.0, delta * (16.0 if aiming else 10.0)))
+	var state := "idle"
+	var clip := "Idle"
+	if not grounded:
+		state = "air"
+		clip = "Jump (in air)" if _player.has_animation("Jump (in air)") else "Fall"
+	elif crouched:
+		state = "crouch" if moving else "crouch_idle"
+		clip = "Crouch walk (aiming)" if moving else "Crouch aim idle"
+	elif moving:
+		state = "walk" if speed < 2.6 else ("jog" if speed < 5.4 else "sprint")
+		if aiming:
+			clip = "Rifle walk back (aiming)" if backwards and speed < 2.6 else ("Rifle walk (aiming)" if speed < 2.6 else ("Rifle run" if speed < 5.4 else "Rifle sprint"))
+		else:
+			clip = "Walk backwards" if backwards and _player.has_animation("Walk backwards") else ("Walk" if state == "walk" else "Run")
+	elif aiming:
+		clip = "Rifle aim idle"
+	if _ara_pose_override:
+		set_aim(1.0 if aiming else 0.0, clampf(wrapf(aim_yaw - body.rotation.y, -1.6, 1.6), -1.6, 1.6) if aiming else 0.0, pitch)
+		return
+	if state != locomotion:
+		locomotion = state
+		_play_ara_animation(clip, false, 0.18)
+	elif _current_animation != clip and not _ara_pose_override:
+		_play_ara_animation(clip, true, 0.12)
+	var expected := 1.5 if state == "walk" else (6.8 if state == "sprint" else 4.8)
+	_speed_scale = clampf(speed / expected, 0.65, 1.55) if moving else 1.0
+	_player.speed_scale = _speed_scale
+	_ready_target = 1.0 if aiming else 0.0
+	set_aim(1.0 if aiming else 0.0, clampf(wrapf(aim_yaw - body.rotation.y, -1.6, 1.6), -1.6, 1.6) if aiming else 0.0, pitch)
 
 # ---------------------------------------------------------------- appearance
 
@@ -292,14 +440,41 @@ func _full_name(clip: String) -> String:
 
 ## Stops the animation of characters too far away to matter.
 func set_animated(on: bool) -> void:
+	if _ara_mode:
+		if on:
+			if not _player.is_playing():
+				_player.play(_current_animation if _current_animation != "" else "Idle")
+		else:
+			_player.pause()
+		return
 	if _tree.active != on:
 		_tree.active = on
 
 func clip_length(clip: String) -> float:
+	if _ara_mode:
+		var resolved := _ara_clip_name(clip)
+		return _player.get_animation(resolved).length if _player.has_animation(resolved) else 1.0
 	return _player.get_animation(_full_name(clip)).length
 
 ## Holds a parkour clip at the given time. The weapon is slung meanwhile.
 func pose(clip: String, at: float) -> void:
+	if _ara_mode:
+		if is_dead:
+			return
+		posing = clip
+		_ara_pose_override = true
+		gun.visible = false
+		set_aim(0.0, 0.0, 0.0)
+		_aim_weight = 0.0
+		var resolved := _ara_clip_name(clip)
+		if not _player.has_animation(resolved):
+			return
+		if posing != clip:
+			posing = clip
+			_current_animation = resolved
+			_player.play(resolved, 0.02)
+		_player.seek(clampf(at, 0.0, _player.get_animation(resolved).length - 0.001), true)
+		return
 	if is_dead:
 		return
 	if posing != clip:
@@ -314,6 +489,14 @@ func pose(clip: String, at: float) -> void:
 	_tree.set("parameters/pose_seek/seek_request", clampf(at, 0.0, clip_length(clip) - 0.001))
 
 func end_pose() -> void:
+	if _ara_mode:
+		if posing != "":
+			posing = ""
+			_current_animation = ""
+			locomotion = ""
+			_ara_pose_override = false
+			gun.visible = true
+		return
 	if posing == "":
 		return
 	posing = ""
@@ -322,6 +505,14 @@ func end_pose() -> void:
 
 ## speed is metres per second along the ground.
 func set_locomotion(state: String, speed: float, backwards := false) -> void:
+	if _ara_mode:
+		var clip := "Idle" if state == "idle" else ("Walk backwards" if backwards else ("Walk" if state == "walk" else "Run"))
+		if clip != locomotion:
+			locomotion = clip
+			_play_ara_animation(clip)
+		_speed_scale = clampf(speed / (1.5 if state == "walk" else 5.0), 0.65, 1.55) if speed > 0.2 else 1.0
+		_player.speed_scale = _speed_scale
+		return
 	if is_dead:
 		return
 	if state != locomotion:
@@ -335,6 +526,11 @@ func set_locomotion(state: String, speed: float, backwards := false) -> void:
 ## Turns the body, picks the gait and poses the weapon from how a fighter is
 ## moving and where it wants to point. Yaw 0 faces -Z.
 func animate_motion(body: Node3D, velocity: Vector3, aim_yaw: float, pitch: float, aiming: bool, crouched: bool, grounded: bool, delta: float) -> void:
+	if _ara_mode:
+		if is_dead:
+			return
+		_ara_animate_motion(body, velocity, aim_yaw, pitch, aiming, crouched, grounded, delta)
+		return
 	if is_dead:
 		return
 	var planar := Vector2(velocity.x, velocity.z)
@@ -372,22 +568,48 @@ func _one_shot(node: String) -> void:
 
 func shoot() -> void:
 	_recoil = 1.0
-	_one_shot("shoot")
+	if _ara_mode:
+		_ara_pose_override = true
+		_play_ara_animation("Rifle fire (single)", true, 0.035)
+	else:
+		_one_shot("shoot")
 
 func reload() -> void:
-	_one_shot("reload")
+	if _ara_mode:
+		_ara_pose_override = true
+		_play_ara_animation("Rifle reload", true, 0.08)
+	else:
+		_one_shot("reload")
 
 func is_reload_animating() -> bool:
+	if _ara_mode:
+		return _player.current_animation == "Rifle reload" and _player.is_playing()
 	return bool(_tree.get("parameters/reload/active"))
 
 func melee() -> void:
-	_one_shot("melee")
+	if _ara_mode:
+		_ara_pose_override = true
+		_play_ara_animation("Punch combo (jab_ cross_ hook)", true, 0.06)
+	else:
+		_one_shot("melee")
 
 func hit() -> void:
-	_one_shot("hit")
+	if _ara_mode:
+		_ara_pose_override = true
+		_play_ara_animation("Rifle hit from front", true, 0.04)
+	else:
+		_one_shot("hit")
 
 func die() -> void:
 	end_pose()
+	if _ara_mode:
+		is_dead = true
+		_ara_pose_override = true
+		_aim_target = 0.0
+		if _modifier != null:
+			_modifier.active = false
+		_play_ara_animation("Rifle death (fall forward)", true, 0.08)
+		return
 	is_dead = true
 	_aim_target = 0.0
 	_aim_weight = 0.0
@@ -396,6 +618,15 @@ func die() -> void:
 	_tree.set("parameters/life/transition_request", "dead")
 
 func revive() -> void:
+	if _ara_mode:
+		is_dead = false
+		_ara_pose_override = false
+		posing = ""
+		if _modifier != null:
+			_modifier.active = true
+		locomotion = ""
+		_play_ara_animation("Idle", true, 0.08)
+		return
 	is_dead = false
 	_modifier.active = true
 	_tree.set("parameters/life/transition_request", "alive")
@@ -403,6 +634,19 @@ func revive() -> void:
 	set_locomotion("idle", 0.0)
 
 func _process(delta: float) -> void:
+	if _ara_mode:
+		if _ara_pose_override and posing == "" and not is_dead and not _player.is_playing():
+			_ara_pose_override = false
+			locomotion = ""
+		if is_dead:
+			return
+		_aim_weight = move_toward(_aim_weight, _aim_target, delta * 8.0)
+		_recoil = move_toward(_recoil, 0.0, delta * 9.0)
+		_ready_weight = move_toward(_ready_weight, _ready_target, delta * 6.0)
+		if _modifier != null:
+			_modifier.yaw = lerp_angle(_modifier.yaw, _aim_yaw * _aim_weight, minf(1.0, delta * 14.0))
+			_modifier.pitch = lerpf(_modifier.pitch, _aim_pitch * _aim_weight + _recoil * 0.05, minf(1.0, delta * 20.0))
+		return
 	if is_dead:
 		return
 	_aim_weight = move_toward(_aim_weight, _aim_target, delta * 8.0)
@@ -450,7 +694,10 @@ func _gun_part(mesh: Mesh, at: Vector3, colour: Color, tilt := 0.0) -> void:
 func _build_gun() -> void:
 	gun = Node3D.new()
 	gun.name = "Carbine"
-	add_child(gun)
+	if _gun_parent != null:
+		_gun_parent.add_child(gun)
+	else:
+		add_child(gun)
 	var dark := Color(0.07, 0.075, 0.08)
 	var steel := Color(0.16, 0.17, 0.18)
 	_gun_part(_box(Vector3(0.055, 0.09, 0.30)), Vector3(0, 0.055, 0.07), dark)
