@@ -16,7 +16,7 @@ config/description="Single-player third-person urban shooter prototype with AI e
 CameraRig="*res://scripts/camera_rig.gd"
 Grab="*res://scripts/grab.gd"
 AimLock="*res://scripts/aim_lock.gd"
-HudSkin="*res://scripts/hud_skin.gd"
+HudSkin="*res://scripts/hud_art.gd"
 
 [display]
 window/size/viewport_width=1280
