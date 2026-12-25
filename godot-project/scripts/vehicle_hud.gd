@@ -148,7 +148,7 @@ func _draw_vehicle_hud() -> void:
 		marker.x = clampf(marker.x, map_inner.position.x + _s(6), map_inner.end.x - _s(6))
 		marker.y = clampf(marker.y, map_inner.position.y + _s(6), map_inner.end.y - _s(6))
 		_canvas.draw_line(map_center, marker, green, _s(2))
-_canvas.draw_circle(marker, _s(5), green)
+		_canvas.draw_circle(marker, _s(5), green)
 	var heading := -player.global_basis.z
 	var arrow := Vector2(heading.x, heading.z).normalized()
 	_canvas.draw_colored_polygon(PackedVector2Array([map_center + arrow * _s(13), map_center + arrow.rotated(2.45) * _s(10), map_center + arrow.rotated(-2.45) * _s(10)]), cyan)

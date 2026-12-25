@@ -148,7 +148,7 @@ func _create_drift_fx() -> void:
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.albedo_color = Color(0.5, 0.58, 0.66, 0.3)
-material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		puff.material = material
 		smoke.draw_pass_1 = puff
 		add_child(smoke)
@@ -298,7 +298,7 @@ func _physics_process(delta: float) -> void:
 		for wheel in _rear_wheels:
 			wheel.wheel_friction_slip = 1.65
 	var speed_limit := target_kph / 3.6
-var planar := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	var planar := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	if planar.length() > speed_limit:
 		var limited := planar.normalized() * speed_limit
 		linear_velocity.x = limited.x

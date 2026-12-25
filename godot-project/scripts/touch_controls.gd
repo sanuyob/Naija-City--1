@@ -138,7 +138,7 @@ func _drag(finger: int, point: Vector2, relative: Vector2) -> void:
 		# Dragging from FIRE or SCAN keeps aiming, like other mobile shooters.
 		var id: String = _fingers[finger]
 		if id == "" or id == "fire" or id == "scan":
-looked.emit(relative)
+			looked.emit(relative)
 
 func _release(finger: int) -> void:
 	if finger == _stick_finger:

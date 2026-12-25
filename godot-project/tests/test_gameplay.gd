@@ -148,7 +148,7 @@ func test_fire() -> void:
 	touch(1, pad.centre_of("fire"), true)
 	await frames(60)
 	check(player.global_position.distance_to(start) > 1.5 and player.ammo < ammo, "steer with one thumb and fire with the other", "moved %.1f m, fired %d" % [player.global_position.distance_to(start), ammo - player.ammo])
-touch(1, pad.centre_of("fire"), false)
+	touch(1, pad.centre_of("fire"), false)
 	touch(0, Vector2(180, 540), false)
 
 	await frames(60)
@@ -298,7 +298,7 @@ func test_enemy_ai() -> void:
 
 	await load_game(false)
 	park_others(0)
-player.global_position = Vector3(30, 0.1, 55)
+	player.global_position = Vector3(30, 0.1, 55)
 	enemy = place_enemy(0, Vector3(0, 0.05, 36), 0.0)
 	enemy._wait = 100.0
 	await frames(30)
@@ -448,7 +448,7 @@ func follow(limit := 240) -> Array:
 	return seen
 
 func at_text() -> String:
-return str(player.global_position.snapped(Vector3.ONE * 0.01))
+	return str(player.global_position.snapped(Vector3.ONE * 0.01))
 
 func test_vehicle_systems() -> void:
 	print("\n== KORA GT hyperdrive, power and collision ==")
@@ -598,7 +598,7 @@ func test_parkour() -> void:
 
 	await start_at(Vector3(0.5, 0.05, 37.0))
 	player.sprint_toggle = true
-stick(0, Vector2(0, -1))
+	stick(0, Vector2(0, -1))
 	while player.global_position.z < 39.8:
 		await frames(1)
 	await tap("slide")
@@ -748,7 +748,7 @@ func test_melee() -> void:
 	enemy.fighter.telegraphed("uppercut")
 	await step_dummy(enemy, 75)
 	check(player.health == 100 - 24 and player.fighter.state == "down", "an uppercut knocks you down", "%d %s" % [player.health, player.fighter.state])
-await frames(120)
+	await frames(120)
 	check(player.fighter.state == "", "and you get back up")
 
 	enemy = await duel()

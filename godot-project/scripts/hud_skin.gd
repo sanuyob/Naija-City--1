@@ -153,7 +153,7 @@ func _draw() -> void:
 	# Vehicle and drone modes use their own separate instrument panels.
 	if hud.drone.deployed or player.is_driving:
 		return
-_bar(Vector2(22, 20), player.health / float(player.max_health), Color(0.9, 0.16, 0.2), "HP  %d / %d" % [player.health, player.max_health])
+	_bar(Vector2(22, 20), player.health / float(player.max_health), Color(0.9, 0.16, 0.2), "HP  %d / %d" % [player.health, player.max_health])
 	_bar(Vector2(22, 50), _stamina, Color(0.08, 0.55, 0.9), "STAMINA")
 	_panel(Rect2(22, 86, 270, 78))
 	_text(Vector2(36, 110), "MAIN MISSION", 17, ORANGE)

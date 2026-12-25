@@ -148,7 +148,7 @@ func _load_materials() -> void:
 	_materials["road"] = _pbr("Road001", "Road001_1K-JPG", Vector3(10, 14, 1), 0.0, 0.94)
 	_materials["concrete"] = _pbr("Concrete036", "Concrete036_1K-JPG", Vector3(3, 5, 1), 0.0, 0.9)
 	_materials["facade"] = _pbr("Facade021A", "Facade021A_1K-JPG", Vector3(2, 3, 1), 0.05, 0.66)
-_materials["brick"] = _pbr("Bricks061", "Bricks061_1K-JPG", Vector3(3, 3, 1), 0.0, 0.86)
+	_materials["brick"] = _pbr("Bricks061", "Bricks061_1K-JPG", Vector3(3, 3, 1), 0.0, 0.86)
 	# World-space mapping keeps the ground from stretching along long slabs.
 	for key in ["road", "concrete"]:
 		_materials[key].uv1_triplanar = true
@@ -298,7 +298,7 @@ func _build_buildings() -> void:
 
 func _build_building(building_name: String, center: Vector3, width: float, depth: float, height: float, yaw: float, wall_material: Material, retail: bool, floors: int, sign_text: String, subtitle: String, sign_color: Color) -> void:
 	var root := StaticBody3D.new()
-root.name = building_name
+	root.name = building_name
 	root.position = center
 	root.rotation.y = deg_to_rad(yaw)
 	add_child(root)
@@ -448,7 +448,7 @@ func _build_palm(pos: Vector3, height: float) -> void:
 func _build_power_pole(pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.name = "Utility_Pole"
-root.position = pos
+	root.position = pos
 	add_child(root)
 	var pole_body := StaticBody3D.new()
 	pole_body.name = "Utility_Pole_Collision"
@@ -598,7 +598,7 @@ func _build_sandbags(pos: Vector3, yaw: float) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	root.rotation.y = deg_to_rad(yaw)
-add_child(root)
+	add_child(root)
 	var wall := StaticBody3D.new()
 	wall.name = "Sandbag_Collision"
 	root.add_child(wall)
@@ -748,7 +748,7 @@ func _map_blocks() -> Array:
 
 func _spawn_player() -> void:
 	player = UrbanPlayer.new()
-player.name = "Player_Operator"
+	player.name = "Player_Operator"
 	player.position = Vector3(0.3, 0.0, 15.3)
 	player.zip_lines = [ZIP_LINE]
 	add_child(player)
@@ -898,7 +898,7 @@ func _spawn_car() -> void:
 func _spawn_enemies() -> void:
 	_spawn_enemy("Raider_Alpha", Vector3(-4.3, 0, -17.0), false)
 	_spawn_enemy("Raider_Bravo", Vector3(4.8, 0, -22), false)
-_spawn_enemy("Raider_Charlie", Vector3(-3.8, 0, -34), false)
+	_spawn_enemy("Raider_Charlie", Vector3(-3.8, 0, -34), false)
 	_spawn_enemy("WARLORD_District_Boss", Vector3(0, 0, -48), true)
 
 func _spawn_enemy(enemy_name: String, pos: Vector3, boss: bool) -> void:

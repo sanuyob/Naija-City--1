@@ -148,6 +148,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func show_hit_marker() -> void:
 	_hit_time = 0.18
 	Effects.sound(player.get_parent(), "hit", player.camera.global_position, -10.0)
+
 func show_toast(message: String, duration: float = 1.3) -> void:
 	_toast = message
 	_toast_time = duration
