@@ -30,6 +30,7 @@ var _glass := {}
 var _press := {}
 var _material: ShaderMaterial
 var _stamina := 1.0
+var _boss_y := 100.0
 
 func _ready() -> void:
 	process_priority = 110
@@ -119,6 +120,14 @@ func _ring(at: Vector2, radius: float, colour: Color, lit: float) -> void:
 	skin.draw_arc(at, radius, 0, TAU, 64, Color(colour.lightened(0.3), 0.95), 2.5, true)
 	skin.draw_arc(at, radius - 7.0, PI * 1.1, PI * 1.9, 32, Color(1, 1, 1, 0.2), 3.0, true)
 
+func _stick(base: Vector2, knob: Vector2, held: bool) -> void:
+	_ring(base, 120.0, BLUE, 0.0)
+	_ring(knob, 50.0, BLUE, 1.0 if held else 0.4)
+
+## Returns true when picture art replaces the drawn glass button.
+func _button_art(_id: String, _at: Vector2, _radius: float, _lit: float) -> bool:
+	return false
+
 func _draw() -> void:
 	var controls := hud.controls
 	var player := hud.player
@@ -127,8 +136,7 @@ func _draw() -> void:
 	if controls.visible:
 		if not controls.groups.has("victory") and not controls.groups.has("driving"):
 			var base := controls._stick_origin if controls._stick_finger >= 0 else Vector2(182, screen.y - 176)
-			_ring(base, 120.0, BLUE, 0.0)
-			_ring(base + controls.stick * TouchControls.STICK_RADIUS * 0.75, 50.0, BLUE, 1.0 if controls._stick_finger >= 0 else 0.4)
+			_stick(base, base + controls.stick * TouchControls.STICK_RADIUS * 0.75, controls._stick_finger >= 0)
 		for id in controls.buttons:
 			var button: Dictionary = controls.buttons[id]
 			if not controls.groups.has(button.group):
@@ -137,6 +145,8 @@ func _draw() -> void:
 			var down: float = _press.get(id, 0.0)
 			var radius: float = controls.radius_of(id) * (1.0 - 0.08 * down)
 			var colour: Color = LAYOUT[id][2] if LAYOUT.has(id) else button.colour.lightened(0.2)
+			if _button_art(id, at, radius, maxf(down, 0.6 if button.lit else 0.0)):
+				continue
 			_ring(at, radius, colour, maxf(down, 0.6 if button.lit else 0.0))
 			var iconic: bool = id in ["fire", "jump", "sprint", "slide", "reload", "melee", "drone", "map"]
 			if iconic:
@@ -160,12 +170,12 @@ func _draw() -> void:
 	_text(Vector2(36, 134), "Clear the district", 19)
 	_text(Vector2(36, 156), "Hostiles left: %d" % hud.alive_count(), 15)
 	_compass(centre.x, player.look_yaw)
-	_minimap(Rect2(screen.x - 228, 18, 210, 170))
+	_minimap(Rect2(screen.x - 228, 82, 210, 140))
 	for enemy in hud.enemies:
 		if is_instance_valid(enemy) and enemy.is_boss and enemy.health > 0:
-			_text(Vector2(0, 100), "WARLORD - DISTRICT BOSS", 15, Color(1.0, 0.65, 0.52), screen.x)
-			_panel(Rect2(centre.x - 160, 106, 320, 10))
-			skin.draw_rect(Rect2(centre.x - 158, 108, 316.0 * enemy.health / enemy.maximum_health, 6), RED)
+			_text(Vector2(0, _boss_y), "WARLORD - DISTRICT BOSS", 15, Color(1.0, 0.65, 0.52), screen.x)
+			_panel(Rect2(centre.x - 160, _boss_y + 6, 320, 10))
+			skin.draw_rect(Rect2(centre.x - 158, _boss_y + 8, 316.0 * enemy.health / enemy.maximum_health, 6), RED)
 	_panel(Rect2(centre.x - 110, screen.y - 66, 220, 48))
 	if player.is_driving:
 		_text(Vector2(centre.x - 110, screen.y - 34), "%d km/h  CAR %d%%" % [roundi(hud.vehicle.get_speed_kph()), roundi(hud.vehicle.get_condition())], 22, Color.WHITE, 220)

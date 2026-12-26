@@ -2,13 +2,13 @@ extends "res://scripts/hud_skin.gd"
 ## Reference-art HUD. Uses the PNGs in assets/ui/hud/. Without them the plain glass HUD shows.
 
 const DIR := "res://assets/ui/hud/"
-const REF := "00_full_gameplay_reference"
 const GOLD := Color(1.0, 0.82, 0.12)
-## Button id: centre and radius inside the 1536x864 reference picture.
-const CROPS := {
-	"fire": [1412, 748, 84], "jump": [1435, 598, 63], "melee": [1252, 595, 56],
-	"slide": [1101, 660, 49], "map": [1317, 470, 52], "drone": [1453, 471, 53],
-	"sprint": [122, 462, 56], "pause": [1477, 51, 31],
+## Button id: its picture. Buttons without one keep the glass style.
+const BUTTON_ART := {
+	"fire": "20_fire_button", "jump": "17_jump_button", "melee": "16_melee_button",
+	"slide": "18_slide_button", "map": "14_hold_map_button", "drone": "15_drone_button",
+	"sprint": "12_run_button", "pause": "10_pause_button", "shop": "08_shop_button",
+	"bag": "09_inventory_button",
 }
 
 var _cache := {}
@@ -20,6 +20,7 @@ var _wired: TouchControls
 
 func _ready() -> void:
 	super._ready()
+	_boss_y = 114.0 if _has_art() else 100.0
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 func _art(file: String) -> Texture2D:
@@ -27,6 +28,9 @@ func _art(file: String) -> Texture2D:
 		var path := DIR + file + ".png"
 		_cache[file] = load(path) if ResourceLoader.exists(path) else null
 	return _cache[file]
+
+func _has_art() -> bool:
+	return _art(BUTTON_ART.fire) != null
 
 func _process(delta: float) -> void:
 	super._process(delta)
@@ -51,6 +55,10 @@ func _process(delta: float) -> void:
 	for id in tools:
 		if controls.buttons.has(id):
 			controls.buttons[id].from = tools[id] - controls.size
+	# The blur panes were placed before the buttons moved.
+	for id in spots.keys() + tools.keys():
+		if _glass.has(id):
+			_glass[id].position = controls.centre_of(id) - _glass[id].size * 0.5
 	var at := hud.player.global_position
 	var in_yard := at.z > 33.0 and at.z < 61.0 and absf(at.x) < 15.0
 	if in_yard and not _was_in_yard:
@@ -74,7 +82,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _bar(at: Vector2, fraction: float, colour: Color, label: String) -> void:
-	if _art(REF) == null:
+	if not _has_art():
 		super._bar(at, fraction, colour, label)
 	else:
 		# Skip the plain bars and mission box; they are redrawn in the art layout.
@@ -102,7 +110,7 @@ func _meter(y: float, fraction: float, colour: Color, label: String) -> void:
 func _compass(x: float, yaw: float) -> void:
 	_mute = false
 	super._compass(x, yaw)
-	if _art(REF) == null:
+	if not _has_art():
 		return
 	var player := hud.player
 	_image("01_player_portrait", Rect2(20, 14, 104, 106))
@@ -125,7 +133,7 @@ func _compass(x: float, yaw: float) -> void:
 		_image("06_parkour_yard_banner", Rect2(x - 190, 128, 380, 120))
 
 func _minimap(rect: Rect2) -> void:
-	if _art(REF) == null:
+	if not _has_art():
 		super._minimap(rect)
 		return
 	rect = Rect2(skin.size.x - 208, 82, 190, 134)
@@ -135,30 +143,23 @@ func _minimap(rect: Rect2) -> void:
 	var now := Time.get_time_dict_from_system()
 	super._text(rect.position + Vector2(132, rect.size.y - 8), "%02d:%02d" % [now.hour, now.minute], 16)
 
+func _button_art(id: String, at: Vector2, radius: float, lit: float) -> bool:
+	if not BUTTON_ART.has(id) or _art(BUTTON_ART[id]) == null:
+		return false
+	var glow := Color.WHITE.lerp(Color(1.5, 1.5, 1.5), lit)
+	skin.draw_texture_rect(_art(BUTTON_ART[id]), Rect2(at - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false, glow)
+	return true
+
+func _stick(base: Vector2, knob: Vector2, held: bool) -> void:
+	if _art("joystick_base") == null or _art("joystick_knob") == null:
+		super._stick(base, knob, held)
+		return
+	_image("joystick_base", Rect2(base - Vector2.ONE * 120.0, Vector2.ONE * 240.0))
+	skin.draw_texture_rect(_art("joystick_knob"), Rect2(knob - Vector2.ONE * 50.0, Vector2.ONE * 100.0), false, Color(1.3, 1.3, 1.3) if held else Color.WHITE)
+
 func _draw() -> void:
 	_mute = false
 	super._draw()
-	var controls := hud.controls
-	var sheet := _art(REF)
-	if controls.visible:
-		for id in ["fire", "jump", "melee", "slide", "map", "drone", "sprint", "pause", "shop", "bag"]:
-			if not controls.buttons.has(id) or not controls.groups.has(controls.buttons[id].group):
-				continue
-			var radius: float = controls.radius_of(id) * (1.0 - 0.08 * _press.get(id, 0.0))
-			var at := controls.centre_of(id)
-			if id == "shop" or id == "bag":
-				var file := "08_shop_button" if id == "shop" else "09_inventory_button"
-				_image(file, Rect2(at - Vector2.ONE * radius, Vector2.ONE * radius * 2.0))
-			elif sheet != null:
-				var crop: Array = CROPS[id]
-				var points := PackedVector2Array()
-				var uvs := PackedVector2Array()
-				for i in 40:
-					var dir := Vector2.from_angle(i * TAU / 40.0)
-					points.append(at + dir * radius)
-					uvs.append((Vector2(crop[0], crop[1]) + dir * crop[2]) / Vector2(1536, 864))
-				var glow := Color(1.35, 1.35, 1.35) if controls.buttons[id].lit else Color.WHITE
-				skin.draw_colored_polygon(points, glow, uvs, sheet)
 	if get_tree().paused:
 		skin.draw_rect(Rect2(Vector2.ZERO, skin.size), Color(0, 0, 0, 0.6))
 		super._text(Vector2(0, skin.size.y * 0.5), "PAUSED - TAP TO RESUME", 40, Color.WHITE, skin.size.x)
