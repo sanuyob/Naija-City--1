@@ -896,16 +896,17 @@ func _spawn_car() -> void:
 	player.vehicle = car
 
 func _spawn_enemies() -> void:
-	_spawn_enemy("Raider_Alpha", Vector3(-4.3, 0, -17.0), false)
-	_spawn_enemy("Raider_Bravo", Vector3(4.8, 0, -22), false)
-	_spawn_enemy("Raider_Charlie", Vector3(-3.8, 0, -34), false)
-	_spawn_enemy("WARLORD_District_Boss", Vector3(0, 0, -48), true)
+	_spawn_enemy("Raider_Alpha", Vector3(-4.3, 0, -17.0), false, "Bala")
+	_spawn_enemy("Raider_Bravo", Vector3(4.8, 0, -22), false, "Tunde")
+	_spawn_enemy("Raider_Charlie", Vector3(-3.8, 0, -34), false, "Bala")
+	_spawn_enemy("WARLORD_District_Boss", Vector3(0, 0, -48), true, "Kola")
 
-func _spawn_enemy(enemy_name: String, pos: Vector3, boss: bool) -> void:
+func _spawn_enemy(enemy_name: String, pos: Vector3, boss: bool, character: String) -> void:
 	var enemy := RaiderAI.new()
 	enemy.name = enemy_name
 	enemy.position = pos
 	enemy.is_boss = boss
+	enemy.character = character
 	enemy.maximum_health = 520 if boss else 100
 	enemy.move_speed = 3.0 if boss else 4.2
 	enemy.attack_range = 34.0 if boss else 30.0

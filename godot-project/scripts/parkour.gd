@@ -406,6 +406,10 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			var at := _zip_a.lerp(_zip_b, _zip_t) - Vector3.UP * 2.0
 			player.global_position = _from.lerp(at, smoothstep(0.0, 0.3, time))
 			_show("ClimbUp_2m", HANG_U + sin(time * 3.0) * 0.012)
+			# The trolley sits on the cable straight above the rider.
+			var cable := _zip_b - _zip_a
+			var above := player.global_position + Vector3.UP * 2.0
+			player.visual.ride_cable(_zip_a + cable * clampf((above - _zip_a).dot(cable) / cable.length_squared(), 0.0, 1.0))
 			if jump or drop or _zip_t >= 1.0:
 				var carried := (_zip_b - _zip_a).normalized() * 3.0
 				_leap(Vector3(carried.x, 0.0, carried.z))

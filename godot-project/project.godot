@@ -74,3 +74,9 @@ environment/defaults/default_clear_color=Color(0.52, 0.63, 0.7, 1)
 
 [gui]
 theme/default_font_multichannel_signed_distance_field=true
+
+[importer_defaults]
+
+scene={
+"gltf/embedded_image_handling": 2
+}

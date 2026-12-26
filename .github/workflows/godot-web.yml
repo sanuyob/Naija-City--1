@@ -100,6 +100,13 @@ jobs:
           path: Naija-City-Ara-Characters-2K.zip
           compression-level: 0
           retention-days: 90
+      - name: Slim the characters for phones
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c "import PIL" 2>/dev/null || pip install --break-system-packages pillow
+          python3 build-inputs/optimize_ara.py godot-project/assets/characters/ara
+
       - name: Install Godot 4.8 stable
         shell: bash
         run: |
@@ -150,6 +157,7 @@ jobs:
           done
           test -s godot-project/assets/navigation/urban_district_navigation.tres
           "$GODOT" --headless --editor --path godot-project --quit
+          "$GODOT" --headless --path godot-project -s tools/retarget_ara.gd
 
       - name: Run gameplay tests
         shell: bash

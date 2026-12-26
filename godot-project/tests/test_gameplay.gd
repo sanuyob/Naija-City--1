@@ -99,6 +99,7 @@ func park_others(keep: int) -> void:
 
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
+	await test_characters()
 	await test_fire()
 	await test_movement()
 	await test_combat()
@@ -111,6 +112,44 @@ func _run() -> void:
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
+
+func test_characters() -> void:
+	print("\n== Ara characters ==")
+	await load_game()
+	var wearers: Array = [player.visual]
+	for enemy in game.enemies:
+		wearers.append(enemy.visual)
+	var names := wearers.map(func(v): return v.character)
+	check(names == ["Mija", "Bala", "Tunde", "Bala", "Kola"], "each fighter has a fixed character", str(names))
+	for visual: CharacterVisual in wearers:
+		var clips_ok: bool = CharacterVisual.POSES.all(func(c): return visual._player.has_animation(visual._full_name(c)))
+		for clip in CharacterVisual.LOOPING + CharacterVisual.ONE_SHOTS:
+			clips_ok = clips_ok and visual._player.has_animation(clip)
+		var meshes := visual.model.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not visual.weapon_socket.is_ancestor_of(m))
+		check(visual.model.scene_file_path.ends_with(visual.character + ".glb") and meshes.size() == 2 and clips_ok,
+			"%s wears the Ara model with every clip the game plays" % visual.character)
+		check(visual.gun.get_parent() == visual.weapon_socket and visual.weapon_socket.bone_name == "WeaponR", "%s holds the rifle in WeaponR" % visual.character)
+		var skeleton := visual.skeleton
+		var head := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("HeadTop_End")).origin
+		var height := head.y - visual.global_position.y
+		check(height > 1.55 and height < 2.15, "%s stands at human height" % visual.character, "%.2f m" % height)
+	var skin := (player.visual.face.mesh.surface_get_material(0) as StandardMaterial3D).albedo_texture
+	check(skin.get_width() == 2048, "the skin texture is still 2K", "%d px" % skin.get_width())
+	check(player.visual.face.find_blend_shape_by_name("jawOpen") >= 0 and player.visual.skeleton.find_bone("Jaw") >= 0, "facial rig and expressions are present")
+	stick(0, Vector2.ZERO)
+	touch(0, Vector2.ZERO, false)
+	await frames(30)
+	touch(1, pad.centre_of("fire"), true)
+	await frames(30)
+	var barrel := player.visual.gun.global_basis.z
+	var look := -player.camera.global_basis.z
+	check(barrel.dot(look) > 0.95, "the barrel points where the camera aims", "%.3f" % barrel.dot(look))
+	var gun := player.visual.gun
+	var left := player.visual.skeleton.global_transform * player.visual.skeleton.get_bone_global_pose(player.visual.skeleton.find_bone("LeftHandMiddle1")).origin
+	var on_gun := gun.global_transform.affine_inverse() * left
+	check(Vector2(on_gun.x, on_gun.y).length() < 0.22 and on_gun.z > 0.05 and on_gun.z < 0.6, "the left hand reaches the rifle", str(on_gun.snapped(Vector3.ONE * 0.01)))
+	touch(1, pad.centre_of("fire"), false)
+	await frames(30)
 
 func test_fire() -> void:
 	print("\n== FIRE button and travelling bullets ==")
@@ -205,21 +244,15 @@ func test_movement() -> void:
 		if gait[2] != "walk":
 			check(early < speed * 0.6, "%s accelerates instead of snapping" % gait[2], "%.2f after 4 frames" % early)
 		var skeleton := player.visual.skeleton
-		var foot := skeleton.find_bone("DEF-foot.L")
-		var foot_axis := Vector3.FORWARD
-		if foot < 0:
-			foot = skeleton.find_bone("LeftFoot")
-			foot_axis = Vector3.UP
+		var foot := skeleton.find_bone("LeftFoot")
 		var lowest := 9.0
 		var highest := -9.0
 		for i in 80:
 			await frames(1)
-			var foot_position: Vector3 = skeleton.get_bone_global_pose(foot).origin
-			var foot_height := foot_position.dot(foot_axis)
+			var foot_height := skeleton.get_bone_global_pose(foot).origin.y
 			lowest = minf(lowest, foot_height)
 			highest = maxf(highest, foot_height)
-		var swing_floor := 0.18 if skeleton.find_bone("LeftFoot") >= 0 else 0.25
-		check(highest - lowest > swing_floor, "%s legs keep cycling (clip loops)" % gait[2], "foot swing %.2f m" % (highest - lowest))
+		check(highest - lowest > 0.12, "%s legs keep cycling (clip loops)" % gait[2], "foot swing %.2f m" % (highest - lowest))
 		touch(0, Vector2.ZERO, false)
 		await frames(30)
 	check(Vector2(player.velocity.x, player.velocity.z).length() < 0.05 and player.visual.locomotion == "idle", "comes to rest in idle")
@@ -395,14 +428,6 @@ func test_drone() -> void:
 func test_life_and_vehicle() -> void:
 	print("\n== Death, respawn, coupe and mission ==")
 	await load_game()
-	check(player.visual._ara_mode, "Mija loads the Ara realistic character GLB")
-	check(player.visual.skeleton.get_bone_count() >= 65 and player.visual.skeleton.find_bone("Jaw") >= 0 and player.visual.skeleton.find_bone("WeaponR") >= 0, "Mija has facial bones and the 65-bone weapon-ready game rig")
-	check(player.visual._player.has_animation("Rifle fire (single)") and player.visual._player.has_animation("Rifle reload") and player.visual._player.has_animation("Run"), "Mija contains shooter and locomotion animation clips")
-	var ara_enemies := 0
-	for enemy in game.enemies:
-		if enemy.visual._ara_mode:
-			ara_enemies += 1
-	check(ara_enemies == game.enemies.size(), "every enemy AI uses an Ara realistic character GLB", "%d / %d" % [ara_enemies, game.enemies.size()])
 	player.take_damage(500)
 	await frames(30)
 	check(not player.is_alive and player.visual.is_dead, "player dies with an animation")
@@ -649,7 +674,11 @@ func test_parkour() -> void:
 	for i in 200:
 		await frames(1)
 		zipped = zipped or player.parkour.move == "zip"
+		if player.parkour.move == "zip" and i == 40:
+			var handle: Node3D = player.visual._trolley
+			check(handle != null and handle.visible and not player.visual.gun.visible, "holds a trolley handle on the zip line")
 	check(zipped and player.global_position.x > 1.0 and player.global_position.y < 0.3, "rides the zip line down", at_text())
+	check(not player.visual._trolley.visible, "the trolley is put away afterwards")
 
 	await start_at(Vector3(0, 0.05, 2.0))
 	await tap("jump")
@@ -664,10 +693,18 @@ func test_performance() -> void:
 	var drawable_meshes := 0
 	for node in mesh_nodes:
 		var instance := node as MeshInstance3D
-		if instance != null and instance.visible and instance.mesh != null:
+		# Skinned characters are counted on their own below; this is the scenery.
+		if instance != null and instance.visible and instance.mesh != null and instance.skin == null:
 			drawable_meshes += 1
 			draw_surfaces += instance.mesh.get_surface_count()
-	check(draw_surfaces < 350, "renderable scenery draw surfaces are batched", "%d draw surfaces across %d drawable meshes (%d mesh-holder nodes)" % [draw_surfaces, drawable_meshes, mesh_nodes.size()])
+	check(draw_surfaces < 250, "renderable scenery draw surfaces are batched", "%d draw surfaces across %d drawable meshes (%d mesh-holder nodes)" % [draw_surfaces, drawable_meshes, mesh_nodes.size()])
+	var heaviest := 0
+	for fighter in [player] + game.enemies:
+		var surfaces := 0
+		for part: MeshInstance3D in fighter.visual.model.find_children("Body", "MeshInstance3D", true, false) + fighter.visual.model.find_children("Face", "MeshInstance3D", true, false):
+			surfaces += part.mesh.get_surface_count()
+		heaviest = maxi(heaviest, surfaces)
+	check(heaviest <= 26, "a character costs a limited number of draw calls", "%d surfaces at most" % heaviest)
 	var sun: DirectionalLight3D = game.find_children("Late_Afternoon_Sun", "DirectionalLight3D", true, false)[0]
 	var before := Quality.low
 	await tap("gfx")

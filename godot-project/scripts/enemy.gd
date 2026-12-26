@@ -36,6 +36,8 @@ var sees_target := false
 var awareness := 0.0
 var last_known := Vector3.ZERO
 var visual: CharacterVisual
+## Ara model this raider wears, set by main.gd. Empty picks the default.
+var character := ""
 var shots_fired := 0
 var crouched := false
 ## Seconds left during which the drone keeps this raider outlined.
@@ -86,7 +88,7 @@ func _ready() -> void:
 	_collision.shape = _capsule
 	_collision.position.y = _height * 0.5
 	add_child(_collision)
-	visual = CharacterVisual.new("warlord" if is_boss else "raider")
+	visual = CharacterVisual.new("warlord" if is_boss else "raider", character)
 	if is_boss:
 		visual.scale = Vector3.ONE * 1.13
 	add_child(visual)
