@@ -17,6 +17,7 @@ CameraRig="*res://scripts/camera_rig.gd"
 Grab="*res://scripts/grab.gd"
 AimLock="*res://scripts/aim_lock.gd"
 HudSkin="*res://scripts/hud_art.gd"
+Roadster="*res://scripts/roadster.gd"
 
 [display]
 window/size/viewport_width=1280
