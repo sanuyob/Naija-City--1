@@ -100,6 +100,7 @@ func park_others(keep: int) -> void:
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	await test_characters()
+	await test_poses()
 	await test_fire()
 	await test_movement()
 	await test_combat()
@@ -150,6 +151,43 @@ func test_characters() -> void:
 	check(Vector2(on_gun.x, on_gun.y).length() < 0.22 and on_gun.z > 0.05 and on_gun.z < 0.6, "the left hand reaches the rifle", str(on_gun.snapped(Vector3.ONE * 0.01)))
 	touch(1, pad.centre_of("fire"), false)
 	await frames(30)
+
+## The clip asked for must be the one on the bones, not just a state name.
+func test_poses() -> void:
+	print("\n== Animation reaches the skeleton ==")
+	var visual := CharacterVisual.new("operator")
+	root.add_child(visual)
+	await frames(5)
+	var skeleton := visual.skeleton
+	var bones := ["Hips", "Spine2", "LeftHand", "RightHand", "LeftFoot", "RightFoot"].map(func(n): return skeleton.find_bone(n))
+	var wrong: Array = []
+	var seen := {}
+	for clip: String in CharacterVisual.POSES:
+		var at := visual.clip_length(clip) * 0.5
+		visual.pose(clip, at)
+		await frames(20)
+		var animation := visual._player.get_animation(visual._full_name(clip))
+		var off := 0.0
+		for bone: int in bones:
+			off = maxf(off, skeleton.get_bone_global_pose(bone).origin.distance_to(visual._pose_in(animation, bone, at).origin))
+		if off * visual.model.scale.y > 0.03:
+			wrong.append("%s %.2f m" % [clip, off * visual.model.scale.y])
+		seen[clip] = skeleton.get_bone_global_pose(bones[3]).origin
+	check(wrong.is_empty(), "every move puts its own clip on the body", str(wrong))
+	check(seen["Hang"].distance_to(seen["Zip_Hang"]) > 0.05 and seen["Dodge_L"].distance_to(seen["Roll"]) > 0.05, "hang, zip, dodge and roll look different")
+	visual.end_pose()
+	var body := Node3D.new()
+	root.add_child(body)
+	var states: Array = []
+	for travel in [Vector3(-2, 0, 0), Vector3(2, 0, 0), Vector3(0, 0, 2), Vector3(0, 0, -2)]:
+		body.rotation.y = 0.0
+		await frames(12)
+		visual.animate_motion(body, travel, 0.0, 0.0, true, false, true, 1.0 / 60.0)
+		states.append(visual.locomotion)
+	check(states == ["strafe_l", "strafe_r", "aim_back", "aim_walk"], "aimed movement picks strafe, back and forward", str(states))
+	body.queue_free()
+	visual.queue_free()
+	await frames(2)
 
 func test_fire() -> void:
 	print("\n== FIRE button and travelling bullets ==")

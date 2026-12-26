@@ -496,7 +496,7 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_poi
 		_die()
 		return
 	if not fighter.busy():
-		visual.hit()
+		visual.hit(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF)
 	alert_to(attacker_position if attacker_position != Vector3.ZERO else global_position)
 	_alert_allies()
 

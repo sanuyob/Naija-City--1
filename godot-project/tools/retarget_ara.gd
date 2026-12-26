@@ -8,9 +8,10 @@ const SOURCE := "res://assets/characters/AnimationLibrary_Godot_Standard.gltf"
 const PARKOUR := "res://assets/parkour/parkour_library.res"
 const OUT := "res://assets/parkour/ara/%s.res"
 const NAMES := ["Mija", "Bala", "Tunde", "Kola"]
-const CLIPS := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop", "Roll",
-	"Punch_Jab", "Punch_Cross", "Hit_Chest", "Hit_Head", "Melee_Hook", "Melee_Knee", "Melee_Uppercut", "KipUp"]
+const CLIPS := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "Roll",
+	"Punch_Jab", "Punch_Cross", "Hit_Chest", "Hit_Head", "Melee_Knee", "Melee_Uppercut", "KipUp"]
 const FPS := 30.0
+const Authored := preload("res://tools/authored_ara.gd")
 
 ## Source bone -> [Ara bone, source child, Ara child]. Limbs are lined up by the
 ## direction of the bone, because the two rest poses differ (T against A).
@@ -48,6 +49,8 @@ func _initialize() -> void:
 		var scene: Node3D = load("res://assets/characters/ara/%s.glb" % who).instantiate()
 		var target: Skeleton3D = scene.find_children("*", "Skeleton3D", true, false)[0]
 		var library := _retarget(source, player, target, String(scene.get_path_to(target)))
+		var own: AnimationPlayer = scene.find_children("*", "AnimationPlayer", true, false)[0]
+		Authored.new(scene, target, own, library, who).build()
 		failed = ResourceSaver.save(library, OUT % who, ResourceSaver.FLAG_COMPRESS) != OK or failed
 		print("retargeted ", library.get_animation_list().size(), " clips for ", who)
 		scene.free()

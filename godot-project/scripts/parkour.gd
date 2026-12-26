@@ -33,6 +33,7 @@ var _side := 1.0
 var _zip_a := Vector3.ZERO
 var _zip_b := Vector3.ZERO
 var _zip_t := 0.0
+var _shimmy_phase := 0.0
 var cooldown := 0.0
 var wall_run_used := false
 
@@ -337,7 +338,7 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 				_finish(1.0)
 		"catch":
 			player.global_position = _from.lerp(_origin, smoothstep(0.0, 1.0, u)) + Vector3.UP * sin(PI * u) * 0.15
-			_show("ClimbUp_2m", HANG_U * u)
+			_show("Ledge_Grab", u)
 			if u >= 1.0:
 				move = "hang"
 				time = 0.0
@@ -346,7 +347,7 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			var at := _from.lerp(_origin, smoothstep(0.15, 1.0, u)) + out
 			player.global_position = at
 			player.rotation.y = lerp_angle(player.rotation.y, atan2(-_into.x, -_into.z), minf(1.0, delta * 9.0))
-			_show("ClimbUp_2m", HANG_U * smoothstep(0.0, 0.8, u))
+			_show("Lower", u)
 			if u >= 1.0:
 				move = "hang"
 				time = 0.0
@@ -359,7 +360,7 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			var at := _from + _into * (path.y - base.y)
 			at.y = lerpf(_from.y, _top + 0.02, (path.x - base.x) / (2.0 - base.x))
 			player.global_position = at
-			_show("ClimbUp_2m", progress)
+			_show("Pull_Up", u)
 			if u >= 1.0:
 				_finish(0.5)
 		"wall_run":
@@ -405,7 +406,7 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			_zip_t = minf(1.0, _zip_t + delta / duration * smoothstep(0.0, 0.5, time) * 1.1)
 			var at := _zip_a.lerp(_zip_b, _zip_t) - Vector3.UP * 2.0
 			player.global_position = _from.lerp(at, smoothstep(0.0, 0.3, time))
-			_show("ClimbUp_2m", HANG_U + sin(time * 3.0) * 0.012)
+			player.visual.pose("Zip_Hang", fmod(time, 1.2))
 			# The trolley sits on the cable straight above the rider.
 			var cable := _zip_b - _zip_a
 			var above := player.global_position + Vector3.UP * 2.0
@@ -458,4 +459,9 @@ func _hang(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			player.global_position = next
 		else:
 			shimmy = 0.0
-	player.visual.pose("ClimbUp_2m", (HANG_U + sin(time * 9.0) * 0.018 * absf(shimmy)) * player.visual.clip_length("ClimbUp_2m"))
+	if shimmy == 0.0:
+		_shimmy_phase = 0.0
+		player.visual.pose("Hang", fmod(time, 2.0))
+	else:
+		_shimmy_phase = fmod(_shimmy_phase + delta, 0.8)
+		player.visual.pose("Shimmy_R" if shimmy > 0.0 else "Shimmy_L", _shimmy_phase)

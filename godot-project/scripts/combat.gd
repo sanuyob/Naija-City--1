@@ -161,7 +161,14 @@ func dodge(direction: Vector3) -> bool:
 		return false
 	_direction = direction if direction != Vector3.ZERO else -forward()
 	_queued = ""
-	_enter("dodge", 0.46, "Roll")
+	# Sideways is a side step; forwards rolls, backwards rolls in reverse.
+	var side := _direction.dot(body.global_basis.x)
+	var clip := "Roll"
+	if absf(side) > 0.6:
+		clip = "Dodge_R" if side > 0.0 else "Dodge_L"
+	elif _direction.dot(forward()) < 0.0:
+		clip = "Roll_Back"
+	_enter("dodge", 0.46, clip)
 	return true
 
 ## Finishing move on someone off balance or unaware.
@@ -191,6 +198,7 @@ func receive(attacker: Fighter, strike: Dictionary, amount: int) -> String:
 		if _parry_time > 0.0:
 			counter_time = 1.2
 			attacker._broken(0.9)
+			visual.parry()
 			return "parried"
 		guard -= float(strike.guard)
 		if guard > 0.0:
@@ -222,7 +230,7 @@ func _down(direction: Vector3, seconds := 2.0) -> void:
 func _broken(seconds: float) -> void:
 	_queued = ""
 	guard = 60.0
-	_enter("broken", seconds, "Hit_Head")
+	_enter("broken", seconds, "Stagger")
 
 # ----------------------------------------------------------------- updating
 
@@ -271,13 +279,19 @@ func update(delta: float) -> void:
 		"block":
 			_show(0.62)
 		"dodge":
-			_show(lerpf(0.12, 1.25, u))
+			match _clip:
+				"Roll":
+					_show(lerpf(0.12, 1.25, u))
+				"Roll_Back":
+					_show(lerpf(1.25, 0.12, u))
+				_:
+					_show(u * visual.clip_length(_clip))
 			speed = 5.6 * (1.0 - u * 0.7)
 		"hit":
 			_show(minf(time, visual.clip_length(_clip)))
 			speed = 2.4 * (1.0 - u)
 		"broken":
-			_show(minf(time * 0.5, visual.clip_length(_clip)))
+			_show(minf(time * 0.8, visual.clip_length(_clip)))
 			speed = 1.0 * (1.0 - u)
 		"down":
 			# Fall, lie a moment, then spring back up.

@@ -4,18 +4,25 @@ class_name CharacterVisual
 ## animation tree. The parent body faces -Z; the models face +Z and are turned.
 
 const POSES := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop", "Roll",
-	"Punch_Jab", "Punch_Cross", "Punch_Enter", "Hit_Chest", "Hit_Head", "Melee_Hook", "Melee_Knee", "Melee_Uppercut", "Hit_Knockback", "KipUp"]
+	"Punch_Jab", "Punch_Cross", "Punch_Enter", "Hit_Chest", "Hit_Head", "Melee_Hook", "Melee_Knee", "Melee_Uppercut", "Hit_Knockback", "KipUp",
+	"Hang", "Shimmy_L", "Shimmy_R", "Ledge_Grab", "Lower", "Pull_Up", "Zip_Hang", "Dodge_L", "Dodge_R", "Roll_Back", "Stagger"]
 ## Poses with a fitting clip of Ara's own. Every other pose is retargeted by
 ## tools/retarget_ara.gd so it keeps the timing the game code is synced to.
-const OWN_CLIPS := {"Punch_Enter": "Block (unarmed)", "Hit_Knockback": "Knockdown"}
+const OWN_CLIPS := {"Punch_Enter": "Block (unarmed)", "Hit_Knockback": "Knockdown", "Dodge_L": "Side dodge left", "Dodge_R": "Side dodge right", "Stagger": "Stumble and recover"}
+## Pose names that play another retargeted clip (backwards, in this case).
+const ALIASES := {"Roll_Back": "Roll"}
 const LOOPING := ["Idle", "Walk", "Run", "Walk backwards", "Fighting stance", "Jump (in air)", "Rifle idle (low ready)",
-	"Rifle aim idle", "Rifle run", "Rifle sprint", "Crouch aim idle", "Crouch walk (aiming)"]
+	"Rifle aim idle", "Rifle run", "Rifle sprint", "Crouch aim idle", "Crouch walk (aiming)",
+	"Rifle walk (aiming)", "Rifle walk back (aiming)", "Fall", "parkour/Strafe_L", "parkour/Strafe_R"]
 ## Clips played once. With LOOPING and OWN_CLIPS this is everything used.
-const ONE_SHOTS := ["Jump land", "Rifle fire (single)", "Rifle reload", "Rifle hit from front", "Rifle death (fall forward)"]
+const ONE_SHOTS := ["Jump land", "Rifle fire (single)", "Rifle reload", "Rifle hit from front", "Rifle death (fall forward)",
+	"Rifle hit from back", "Rifle death (fall backward)", "Hit from front", "Hit from back", "Hit from left", "Hit from right", "parkour/Parry"]
 const AIM_MODIFIER := preload("res://scripts/aim_modifier.gd")
 
 ## Ground speed (m/s) each clip was authored at, used to stop foot sliding.
-const CLIP_SPEED := {"walk": 1.5, "back": 1.5, "jog": 4.4, "jog_free": 4.4, "sprint": 6.5, "crouch": 1.1}
+## Measured from the planted foot in each clip; crouch is set by eye.
+const CLIP_SPEED := {"walk": 1.5, "back": 1.5, "aim_walk": 1.5, "aim_back": 1.5, "jog": 3.66, "jog_free": 3.66, "sprint": 4.44, "crouch": 0.7,
+	"strafe_l": 3.0, "strafe_r": 3.0}
 ## Standing height in metres. The boss is scaled up further by enemy.gd.
 const HEIGHT := {"Mija": 1.81, "Bala": 1.80, "Tunde": 1.77, "Kola": 1.76}
 const RELOAD_SECONDS := 1.45
@@ -49,6 +56,11 @@ var _recoil := 0.0
 var _speed_scale := 1.0
 var _blink := 1.0
 var _trolley: Node3D
+## Seconds until the rifle reappears, so it comes back with the arms, not before.
+var _draw_delay := 0.0
+var _hit_node: AnimationNodeAnimation
+var _death_node: AnimationNodeAnimation
+var _last_hit_from := Vector3.INF
 var _cable := Vector3.INF
 var _wince := 0.0
 var _gun_parts: Array = []
@@ -70,7 +82,8 @@ func _ready() -> void:
 	face = model.find_child("Face", true, false) as MeshInstance3D
 	_player.add_animation_library("parkour", load("res://assets/parkour/ara/%s.res" % character))
 	# A missing clip is reported by name rather than quietly standing still.
-	for clip in LOOPING + ONE_SHOTS + OWN_CLIPS.values() + POSES.filter(func(p): return not OWN_CLIPS.has(p)).map(func(p): return "parkour/" + p):
+	var retargeted := POSES.filter(func(p): return not OWN_CLIPS.has(p)).map(func(p): return "parkour/" + ALIASES.get(p, p))
+	for clip in LOOPING + ONE_SHOTS + OWN_CLIPS.values() + retargeted:
 		if not _player.has_animation(clip):
 			push_error("%s is missing the animation '%s'" % [character, clip])
 	for clip in LOOPING:
@@ -142,7 +155,8 @@ func _upper_body_filter(node: AnimationNode, from_bones: Array = ["Spine"]) -> v
 
 func _build_tree() -> void:
 	var tree := AnimationNodeBlendTree.new()
-	var moves := {"idle": "Idle", "walk": "Walk", "jog": "Rifle run", "jog_free": "Run", "back": "Walk backwards", "sprint": "Rifle sprint", "crouch": "Crouch walk (aiming)", "crouch_idle": "Crouch aim idle", "air": "Jump (in air)", "drive": "Idle", "guard": "Fighting stance"}
+	var moves := {"idle": "Idle", "walk": "Walk", "jog": "Rifle run", "jog_free": "Run", "back": "Walk backwards", "sprint": "Rifle sprint", "crouch": "Crouch walk (aiming)", "crouch_idle": "Crouch aim idle", "air": "Jump (in air)", "drive": "Idle", "guard": "Fighting stance",
+		"aim_walk": "Rifle walk (aiming)", "aim_back": "Rifle walk back (aiming)", "strafe_l": "parkour/Strafe_L", "strafe_r": "parkour/Strafe_R", "fall": "Fall"}
 	var transition := AnimationNodeTransition.new()
 	transition.xfade_time = 0.22
 	transition.input_count = moves.size()
@@ -221,10 +235,22 @@ func _build_tree() -> void:
 	life.set_input_name(1, "dead")
 	life.set_input_reset(1, true)
 	tree.add_node("life", life)
-	tree.add_node("clip_death", _clip("Rifle death (fall forward)"))
-	tree.connect_node("life", 0, previous)
+	_death_node = _clip("Rifle death (fall forward)")
+	tree.add_node("clip_death", _death_node)
 	tree.connect_node("life", 1, "clip_death")
 	tree.connect_node("output", 0, "life")
+
+	# A parry has to show over the held block pose, so it sits after "body".
+	var parrying := AnimationNodeOneShot.new()
+	parrying.fadein_time = 0.04
+	parrying.fadeout_time = 0.1
+	_upper_body_filter(parrying)
+	tree.add_node("parry", parrying)
+	tree.add_node("clip_parry", _clip("parkour/Parry"))
+	tree.connect_node("parry", 0, "body")
+	tree.connect_node("parry", 1, "clip_parry")
+	tree.connect_node("life", 0, "parry")
+	_hit_node = (tree.get_node("clip_hit") as AnimationNodeAnimation)
 
 	_tree = AnimationTree.new()
 	_tree.tree_root = tree
@@ -240,6 +266,7 @@ func _build_tree() -> void:
 func _full_name(clip: String) -> String:
 	if OWN_CLIPS.has(clip):
 		return OWN_CLIPS[clip]
+	clip = ALIASES.get(clip, clip)
 	return "parkour/" + clip if _player.has_animation("parkour/" + clip) else clip
 
 ## Stops the animation of characters too far away to matter.
@@ -258,6 +285,7 @@ func pose(clip: String, at: float) -> void:
 		if posing == "":
 			_tree.set("parameters/body/transition_request", "parkour")
 		posing = clip
+		_draw_delay = 0.0
 		_tree.set("parameters/poses/transition_request", clip)
 		gun.visible = false
 		set_aim(0.0, 0.0, 0.0)
@@ -304,7 +332,7 @@ func end_pose() -> void:
 	if posing == "":
 		return
 	posing = ""
-	gun.visible = true
+	_draw_delay = 0.14
 	_tree.set("parameters/body/transition_request", "normal")
 
 ## speed is metres per second along the ground.
@@ -329,31 +357,43 @@ func animate_motion(body: Node3D, velocity: Vector3, aim_yaw: float, pitch: floa
 	var moving := speed > 0.2
 	var face := body.rotation.y
 	var backwards := false
+	var side := ""
 	if moving:
 		face = atan2(-velocity.x, -velocity.z)
-		if aiming and absf(wrapf(aim_yaw - face, -PI, PI)) > 1.75:
-			face += PI
-			backwards = true
+		if aiming:
+			# How far the travel is turned from the aim; positive is to the left.
+			var off := wrapf(face - aim_yaw, -PI, PI)
+			if absf(off) > 2.2:
+				backwards = true
+				face += PI
+			elif absf(off) > 0.9 and (gun.visible or _draw_delay > 0.0) and grounded and not crouched and speed < 4.6:
+				side = "strafe_l" if off > 0.0 else "strafe_r"
+				face = aim_yaw
 	elif aiming:
 		face = aim_yaw
 	body.rotation.y = lerp_angle(body.rotation.y, face, minf(1.0, delta * (16.0 if aiming else 10.0)))
 	# Without the rifle a fighter stands guard.
-	var state := "idle" if gun.visible else "guard"
+	var armed := gun.visible or _draw_delay > 0.0
+	var state := "idle" if armed else "guard"
 	if not grounded:
-		state = "air"
+		state = "fall" if velocity.y < -7.0 else "air"
 	elif crouched:
 		state = "crouch" if moving else "crouch_idle"
+	elif side != "":
+		state = side
 	elif moving:
 		state = "walk" if speed < 2.6 else ("jog" if speed < 5.4 else "sprint")
 		if state == "walk" and backwards:
-			state = "back"
-		elif state == "jog" and not gun.visible:
+			state = "aim_back" if aiming and armed else "back"
+		elif state == "walk" and aiming and armed:
+			state = "aim_walk"
+		elif state == "jog" and not armed:
 			state = "jog_free"
 	# Knees take the weight after a jump, unless already running on.
-	if locomotion == "air" and grounded and not moving:
+	if locomotion in ["air", "fall"] and grounded and not moving:
 		_one_shot("land")
-	set_locomotion(state, speed, backwards and state != "back")
-	_ready_target = 0.0 if state == "sprint" or not gun.visible else 1.0
+	set_locomotion(state, speed, backwards and state not in ["back", "aim_back"])
+	_ready_target = 0.0 if state == "sprint" or not armed else 1.0
 	var twist := clampf(wrapf(aim_yaw - body.rotation.y, -PI, PI), -1.6, 1.6) if aiming else 0.0
 	set_aim(1.0 if aiming else 0.0, twist, pitch)
 
@@ -378,10 +418,32 @@ func is_reload_animating() -> bool:
 func melee() -> void:
 	_one_shot("melee")
 
-func hit() -> void:
+## Which side of the body a world position is on.
+func _side_of(from: Vector3) -> String:
+	if from == Vector3.INF:
+		return "front"
+	var local := global_transform.basis.orthonormalized().inverse() * (from - global_position)
+	if absf(local.z) >= absf(local.x):
+		return "front" if local.z < 0.0 else "back"
+	return "right" if local.x > 0.0 else "left"
+
+## Reacts towards where the blow came from.
+func hit(from := Vector3.INF) -> void:
+	_last_hit_from = from
+	var side := _side_of(from)
+	if gun.visible and side in ["front", "back"]:
+		_hit_node.animation = "Rifle hit from " + side
+	else:
+		_hit_node.animation = "Hit from " + side
 	_one_shot("hit")
 
-func die() -> void:
+func parry() -> void:
+	_one_shot("parry")
+
+func die(from := Vector3.INF) -> void:
+	# Shot from the front, a body goes over backwards.
+	var side := _side_of(from if from != Vector3.INF else _last_hit_from)
+	_death_node.animation = "Rifle death (fall backward)" if side == "front" else "Rifle death (fall forward)"
 	end_pose()
 	is_dead = true
 	_aim_target = 0.0
@@ -399,6 +461,10 @@ func revive() -> void:
 
 func _process(delta: float) -> void:
 	_move_face(delta)
+	if _draw_delay > 0.0:
+		_draw_delay -= delta
+		if _draw_delay <= 0.0 and posing == "":
+			gun.visible = true
 	if is_dead:
 		return
 	_aim_weight = move_toward(_aim_weight, _aim_target, delta * 8.0)

@@ -22,7 +22,11 @@ CLIPS = {
     "Idle", "Walk", "Run", "Walk backwards", "Jump (in air)", "Jump land", "Fighting stance",
     "Block (unarmed)", "Knockdown", "Rifle idle (low ready)", "Rifle aim idle", "Rifle fire (single)",
     "Rifle reload", "Rifle run", "Rifle sprint", "Rifle hit from front", "Rifle death (fall forward)",
-    "Crouch aim idle", "Crouch walk (aiming)",
+    "Crouch aim idle", "Strafe left", "Strafe right", "Rifle walk (aiming)", "Rifle walk back (aiming)",
+    "Rifle strafe left (aiming)", "Rifle strafe right (aiming)", "Side dodge left", "Side dodge right",
+    "Fall", "Stumble and recover", "Hit from front", "Hit from back", "Hit from left", "Hit from right",
+    "Rifle hit from back", "Rifle death (fall backward)",
+    "Crouch walk (aiming)", "Punch combo (jab, cross, hook)",
 }
 FACE = ("Skin", "Eyes", "Eyebrows", "Eyelashes", "Teeth", "Tongue")
 HERO_SHAPES = ["eyeBlinkLeft", "eyeBlinkRight", "eyeWideLeft", "eyeWideRight", "eyeSquintLeft", "eyeSquintRight",

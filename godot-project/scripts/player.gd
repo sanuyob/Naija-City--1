@@ -524,7 +524,7 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, _hit_po
 	health_changed.emit(health, max_health)
 	if health > 0:
 		if not fighter.busy():
-			visual.hit()
+			visual.hit(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF)
 		return
 	if is_driving:
 		exit_vehicle()
