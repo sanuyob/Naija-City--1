@@ -111,6 +111,7 @@ func _run() -> void:
 	await test_parkour()
 	await test_melee()
 	await test_ragdoll()
+	await test_ik()
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -980,3 +981,49 @@ func test_ragdoll() -> void:
 		await frames(1)
 		thrown = thrown or simulating(enemy) == 14
 	check(thrown, "a heavy thrown prop does the same", "%.0f kg" % heavy.mass)
+
+func block(at: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = Projectile.WORLD
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	body.add_child(collider)
+	game.add_child(body)
+	body.global_position = at
+
+## Distance from the left palm to the carbine's handguard.
+func palm_gap(who: Node3D) -> float:
+	var palm := await drawn(who, "LeftHandMiddle1")
+	var gun: Transform3D = who.visual.gun.global_transform
+	return palm.distance_to(Geometry3D.get_closest_point_to_segment(palm, gun * Vector3(0, 0.03, 0.17), gun * Vector3(0, 0.03, 0.27)))
+
+func test_ik() -> void:
+	print("\n== Inverse kinematics ==")
+	await load_game()
+	park_others(0)
+	var enemy := dummy(0, Vector3(0, 0.05, -2))
+	await start_at(Vector3(5, 0.05, 2.0))
+	enemy.visual.set_locomotion("idle", 0.0)
+	await frames(40)
+	var gap := await palm_gap(enemy)
+	check(gap < 0.02, "the free hand holds the carbine", "%.3f m" % gap)
+
+	# A slab under the right foot only: the left hangs over the edge.
+	block(Vector3(-0.3, 0.14, -2), Vector3(0.64, 0.28, 0.9))
+	enemy.global_position = Vector3(0, 0.29, -2)
+	await frames(60)
+	var left := await drawn(enemy, "LeftFoot")
+	var right := await drawn(enemy, "RightFoot")
+	check(right.y - left.y > 0.2, "each foot finds its own ground", "left %.2f right %.2f" % [left.y, right.y])
+	var lowered := await drawn(enemy, "Hips")
+	enemy.visual.ik.enabled = false
+	await frames(30)
+	var plain := await drawn(enemy, "Hips")
+	check(plain.y - lowered.y > 0.2, "and the hips come down to reach", "%.2f m" % (plain.y - lowered.y))
+	enemy.visual.ik.enabled = true
+
+	enemy.visual.ragdoll.start([])
+	await frames(20)
+	check(enemy.visual.ik.feet == 0.0 and enemy.visual.ik.hand == 0.0, "physics takes over from IK")

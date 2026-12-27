@@ -40,6 +40,7 @@ var face: MeshInstance3D
 var muzzle: Node3D
 var gun: Node3D
 var weapon_socket: BoneAttachment3D
+var ik: IKRig
 var locomotion := "idle"
 var is_dead := false
 var posing := ""
@@ -105,6 +106,8 @@ func _ready() -> void:
 	_grip_offset = _measure_grip()
 	_build_tree()
 	_build_gun()
+	ik = IKRig.new()
+	ik.setup(self)
 	ragdoll = Ragdoll.new()
 	add_child(ragdoll)
 	var owner_body := get_parent() as CollisionObject3D
@@ -676,12 +679,9 @@ func _build_gun() -> void:
 	muzzle.position = Vector3(0, 0.058, 0.58)
 	gun.add_child(muzzle)
 
-## Sits in the WeaponR socket; while aiming the barrel is levelled along the aim.
-func _place_gun() -> void:
-	if gun == null or not is_inside_tree():
-		return
-	if _cable != Vector3.INF:
-		_place_trolley()
+## Where the carbine sits: in the WeaponR socket, the barrel levelled along the
+## aim while aiming.
+func gun_pose() -> Transform3D:
 	var socket := skeleton.global_transform * skeleton.get_bone_global_pose(_socket_bone)
 	var carried := socket.basis.orthonormalized() * _grip_offset
 	var basis_out := carried
@@ -690,4 +690,11 @@ func _place_gun() -> void:
 		var direction := body * (Basis(Vector3.UP, _modifier.yaw) * Basis(Vector3.RIGHT, _modifier.pitch) * Vector3.FORWARD)
 		var aimed := Basis.looking_at(direction, Vector3.UP, true)
 		basis_out = Basis(carried.get_rotation_quaternion().slerp(aimed.get_rotation_quaternion(), _aim_weight))
-	gun.global_transform = Transform3D(basis_out, socket.origin - basis_out.z * _recoil * 0.045)
+	return Transform3D(basis_out, socket.origin - basis_out.z * _recoil * 0.045)
+
+func _place_gun() -> void:
+	if gun == null or not is_inside_tree():
+		return
+	if _cable != Vector3.INF:
+		_place_trolley()
+	gun.global_transform = gun_pose()
