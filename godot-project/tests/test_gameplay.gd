@@ -110,6 +110,7 @@ func _run() -> void:
 	await test_vehicle_systems()
 	await test_parkour()
 	await test_melee()
+	await test_ragdoll()
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -860,3 +861,122 @@ func test_melee() -> void:
 			attacks[raider.fighter.serial] = raider.fighter.move_name
 		player.health = 100
 	check(attacks.size() >= 2, "a close raider attacks with strikes", str(attacks.values()))
+
+func simulating(who: Node3D) -> int:
+	if not who.visual.ragdoll.active:
+		return 0
+	return who.visual.ragdoll.bones.values().filter(func(b): return b.is_simulating_physics()).size()
+
+func bone_at(who: Node3D, bone: String) -> Vector3:
+	var skeleton: Skeleton3D = who.visual.skeleton
+	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+
+## Where a bone is drawn. Outside this signal the skeleton reports the
+## animation's pose, not the ragdoll's.
+func drawn(who: Node3D, bone: String) -> Vector3:
+	var seen := [Vector3.ZERO]
+	who.visual.skeleton.skeleton_updated.connect(func(): seen[0] = bone_at(who, bone), CONNECT_ONE_SHOT)
+	await frames(2)
+	return seen[0]
+
+## Steps a dummy, reporting what its bones did on the way. Bone positions are
+## read as the skeleton is drawn, after the ragdoll has posed it.
+func watch(enemy: RaiderAI, count: int) -> Dictionary:
+	var seen := {"bodies": 0, "low": INF, "step": 0.0, "up": "", "pose": {}}
+	var skeleton: Skeleton3D = enemy.visual.skeleton
+	var read := func():
+		for bone: String in ["Hips", "Head", "LeftHand", "RightFoot"]:
+			var at := bone_at(enemy, bone)
+			if seen.pose.has(bone):
+				seen.step = maxf(seen.step, at.distance_to(seen.pose[bone]))
+			seen.pose[bone] = at
+			if bone == "Hips":
+				seen.low = minf(seen.low, at.y - enemy.global_position.y)
+	skeleton.skeleton_updated.connect(read)
+	for i in count:
+		await step_dummy(enemy, 1)
+		seen.bodies = maxi(seen.bodies, simulating(enemy))
+		if enemy.visual.posing.begins_with("GetUp"):
+			seen.up = enemy.visual.posing
+	skeleton.skeleton_updated.disconnect(read)
+	return seen
+
+func test_ragdoll() -> void:
+	print("\n== Ragdoll physics ==")
+	var enemy := await duel()
+	enemy.state = RaiderAI.State.COMBAT
+	var start := enemy.global_position
+	enemy.fighter.knockdown(player.global_position, 130.0)
+	var seen := await watch(enemy, 300)
+	check(seen.bodies == 14, "a knockdown simulates the physical skeleton", "%d bodies" % seen.bodies)
+	check(seen.low < 0.35, "the body falls to the ground", "hips %.2f m" % seen.low)
+	check(enemy.global_position.z < start.z - 0.4, "it is thrown away from the blow", str(enemy.global_position - start))
+	check(seen.up == "GetUp_Back" and enemy.fighter.state == "" and not enemy.visual.ragdoll.active, "it gets up off its back", seen.up)
+	check(seen.step < 0.3, "without snapping or teleporting", "%.2f m in a frame" % seen.step)
+
+	enemy = await duel()
+	enemy.state = RaiderAI.State.COMBAT
+	enemy.fighter.knockdown(enemy.global_position + Vector3(0, 0, -2), 140.0)
+	seen = await watch(enemy, 300)
+	check(seen.up == "GetUp_Front", "a shove from behind gets up off its front", seen.up)
+
+	enemy = await duel()
+	enemy.state = RaiderAI.State.COMBAT
+	player.fighter._attack("knee", Vector3.ZERO)
+	seen = await watch(enemy, 80)
+	check(seen.bodies > 0 and seen.low > 0.5, "a heavy blow whips the torso without flooring", "hips %.2f" % seen.low)
+	check(seen.step < 0.25, "and the torso is not flung", "%.2f m in a frame" % seen.step)
+
+	enemy = await duel()
+	enemy.take_damage(500, player.global_position, enemy.global_position + Vector3.UP * 1.2)
+	await frames(420)
+	var hips := await drawn(enemy, "Hips")
+	check(not enemy.visual.ragdoll.active and hips.y - enemy.global_position.y < 0.35, "a dead body collapses and stays down", "hips %.2f m" % (hips.y - enemy.global_position.y))
+	var rest := await drawn(enemy, "Head")
+	await frames(30)
+	check((await drawn(enemy, "Head")).distance_to(rest) < 0.01, "and lies still, its physics off")
+
+	await load_game()
+	await start_at(Vector3(0, 0.05, 2.0))
+	player.take_damage(500, player.global_position + Vector3(0, 0, 3), player.global_position + Vector3.UP * 1.2)
+	await frames(20)
+	check(simulating(player) == 14, "the player's death is physical too")
+	await frames(300)
+	hips = await drawn(player, "Hips")
+	check(player.is_alive and not player.visual.ragdoll.active and player.visual.gun.visible and hips.y - player.global_position.y > 0.8, "and respawning stands them up again")
+
+	# A real collision, not a call to the handler.
+	await load_game()
+	park_others(0)
+	var car: UrbanCoupe = game.get("car")
+	enemy = dummy(0, Vector3(0, 0.05, 6.0))
+	await start_at(Vector3(6, 0.05, 2.0))
+	car.global_transform = Transform3D(Basis(), Vector3(0, 0.6, 14.0))
+	enemy.health = 500
+	var struck := false
+	for i in 90:
+		if not struck:
+			car.linear_velocity = Vector3(0, car.linear_velocity.y, -12.0)
+		await frames(1)
+		struck = struck or enemy.health < 500
+		if struck and simulating(enemy) > 0:
+			break
+	check(struck and simulating(enemy) == 14, "driving into a raider knocks them into physics", "hp %d" % enemy.health)
+
+	await load_game()
+	park_others(0)
+	enemy = dummy(0, Vector3(0, 0.05, 6.0))
+	await start_at(Vector3(6, 0.05, 2.0))
+	await frames(30)
+	var tool: Node = root.get_node("Grab")
+	var heavy: RigidBody3D = null
+	for prop: RigidBody3D in tool.props:
+		if heavy == null or prop.mass > heavy.mass:
+			heavy = prop
+	heavy.global_position = enemy.chest_position() + Vector3(0, 0, -2.0)
+	heavy.linear_velocity = Vector3(0, 1.0, 20.0)
+	var thrown := false
+	for i in 60:
+		await frames(1)
+		thrown = thrown or simulating(enemy) == 14
+	check(thrown, "a heavy thrown prop does the same", "%.0f kg" % heavy.mass)

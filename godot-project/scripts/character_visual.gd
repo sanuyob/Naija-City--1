@@ -5,10 +5,11 @@ class_name CharacterVisual
 
 const POSES := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop", "Roll",
 	"Punch_Jab", "Punch_Cross", "Punch_Enter", "Hit_Chest", "Hit_Head", "Melee_Hook", "Melee_Knee", "Melee_Uppercut", "Hit_Knockback", "KipUp",
-	"Hang", "Shimmy_L", "Shimmy_R", "Ledge_Grab", "Lower", "Pull_Up", "Zip_Hang", "Dodge_L", "Dodge_R", "Roll_Back", "Stagger"]
+	"Hang", "Shimmy_L", "Shimmy_R", "Ledge_Grab", "Lower", "Pull_Up", "Zip_Hang", "Dodge_L", "Dodge_R", "Roll_Back", "Stagger", "GetUp_Back", "GetUp_Front"]
 ## Poses with a fitting clip of Ara's own. Every other pose is retargeted by
 ## tools/retarget_ara.gd so it keeps the timing the game code is synced to.
-const OWN_CLIPS := {"Punch_Enter": "Block (unarmed)", "Hit_Knockback": "Knockdown", "Dodge_L": "Side dodge left", "Dodge_R": "Side dodge right", "Stagger": "Stumble and recover"}
+const OWN_CLIPS := {"Punch_Enter": "Block (unarmed)", "Hit_Knockback": "Knockdown", "Dodge_L": "Side dodge left", "Dodge_R": "Side dodge right", "Stagger": "Stumble and recover",
+	"GetUp_Back": "Get up (from back)", "GetUp_Front": "Get up (from front)"}
 ## Pose names that play another retargeted clip (backwards, in this case).
 const ALIASES := {"Roll_Back": "Roll"}
 const LOOPING := ["Idle", "Walk", "Run", "Walk backwards", "Fighting stance", "Jump (in air)", "Rifle idle (low ready)",
@@ -26,6 +27,9 @@ const CLIP_SPEED := {"walk": 1.5, "back": 1.5, "aim_walk": 1.5, "aim_back": 1.5,
 ## Standing height in metres. The boss is scaled up further by enemy.gd.
 const HEIGHT := {"Mija": 1.81, "Bala": 1.80, "Tunde": 1.77, "Kola": 1.76}
 const RELOAD_SECONDS := 1.45
+## Physics only where it can be seen, and only a few bodies at once.
+const RAGDOLL_RANGE := 35.0
+const RAGDOLL_LIMIT := 4
 
 var palette_name := "operator"
 ## Which of the four Ara models this is.
@@ -58,6 +62,8 @@ var _blink := 1.0
 var _trolley: Node3D
 ## Seconds until the rifle reappears, so it comes back with the arms, not before.
 var _draw_delay := 0.0
+var ragdoll: Ragdoll
+var _jolt := 0.0
 var _hit_node: AnimationNodeAnimation
 var _death_node: AnimationNodeAnimation
 var _last_hit_from := Vector3.INF
@@ -99,6 +105,11 @@ func _ready() -> void:
 	_grip_offset = _measure_grip()
 	_build_tree()
 	_build_gun()
+	ragdoll = Ragdoll.new()
+	add_child(ragdoll)
+	var owner_body := get_parent() as CollisionObject3D
+	if owner_body != null:
+		ragdoll.setup(skeleton, owner_body)
 	_blink = randf_range(1.0, 4.0)
 	skeleton.skeleton_updated.connect(_place_gun)
 
@@ -293,6 +304,84 @@ func pose(clip: String, at: float) -> void:
 		locomotion = ""
 	_tree.set("parameters/pose_seek/seek_request", clampf(at, 0.0, clip_length(clip) - 0.001))
 
+# ------------------------------------------------------------------- ragdoll
+
+func can_ragdoll() -> bool:
+	if ragdoll == null or ragdoll.skeleton == null or not is_inside_tree():
+		return false
+	if ragdoll.active:
+		return true
+	var camera := get_viewport().get_camera_3d()
+	if camera != null and camera.global_position.distance_to(global_position) > RAGDOLL_RANGE:
+		return false
+	var busy := get_tree().get_nodes_in_group("ragdolling").filter(func(n): return n.ragdoll.active and not n.ragdoll.partial)
+	return busy.size() < RAGDOLL_LIMIT
+
+## A blow of the given momentum (N s), shared between chest, hips and head.
+func _impulses(push: Vector3) -> Array:
+	return [["Spine2", push * 0.55], ["Hips", push * 0.33], ["Head", push * 0.12]]
+
+## Lets the whole body go under physics.
+func fall(push: Vector3, velocity := Vector3.ZERO) -> void:
+	add_to_group("ragdolling")
+	if ragdoll.active and ragdoll.partial:
+		ragdoll.clear()
+	_jolt = 0.0
+	_hide_for_ragdoll()
+	ragdoll.start(_impulses(push), velocity)
+
+## A heavy blow that does not floor: the upper body whips under physics while
+## the legs stay on their animation, then it is eased back.
+func jolt(push: Vector3) -> void:
+	if not can_ragdoll() or ragdoll.active:
+		return
+	add_to_group("ragdolling")
+	_jolt = 0.3
+	ragdoll.start([["Spine2", push * 0.7], ["Head", push * 0.3]], Vector3.ZERO, true)
+
+func _hide_for_ragdoll() -> void:
+	_aim_target = 0.0
+	_aim_weight = 0.0
+	_draw_delay = 0.0
+	gun.visible = false
+
+## Stands the character node where the body lies, facing the way the get-up
+## clip starts, and returns that clip. The bones stay where they are.
+func begin_get_up() -> String:
+	var body := get_parent() as CollisionObject3D
+	var up := ragdoll.face_up()
+	var clip := "GetUp_Back" if up else "GetUp_Front"
+	var head := ragdoll.head_direction()
+	var hips := ragdoll.hips_position()
+	var forward := -head if up else head
+	var yaw := atan2(-forward.x, -forward.z) if forward != Vector3.ZERO else body.rotation.y
+	# Where the clip's first frame puts the hips, relative to the character.
+	var start := _pose_in(_player.get_animation(_full_name(clip)), skeleton.find_bone("Hips"), 0.0).origin * model.scale.y
+	var offset := Basis(Vector3.UP, yaw) * Vector3(-start.x, 0.0, -start.z)
+	var spot := hips - offset
+	var query := PhysicsRayQueryParameters3D.create(hips + Vector3.UP * 0.4, hips + Vector3.DOWN * 3.0, Projectile.WORLD)
+	var ground := get_world_3d().direct_space_state.intersect_ray(query)
+	spot.y = ground.position.y + 0.02 if not ground.is_empty() else body.global_position.y
+	if not _room_at(spot, body):
+		spot = Vector3(hips.x, spot.y, hips.z) if _room_at(Vector3(hips.x, spot.y, hips.z), body) else body.global_position
+	ragdoll.freeze_and_move(func():
+		body.global_position = spot
+		body.rotation.y = yaw
+		body.force_update_transform())
+	ragdoll.blend_out(0.4)
+	return clip
+
+func _room_at(at: Vector3, body: CollisionObject3D) -> bool:
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.3
+	shape.height = 1.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis(), at + Vector3.UP * 0.9)
+	query.collision_mask = Projectile.WORLD
+	query.exclude = [body.get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
 ## Zip-line trolley: a handle between the hands, hung from the given point on
 ## the cable. Vector3.INF puts it away.
 func ride_cable(point: Vector3) -> void:
@@ -440,20 +529,45 @@ func hit(from := Vector3.INF) -> void:
 func parry() -> void:
 	_one_shot("parry")
 
-func die(from := Vector3.INF) -> void:
+## from: the attacker; hit_point: where a bullet struck, if one did.
+func die(from := Vector3.INF, hit_point := Vector3.ZERO) -> void:
 	# Shot from the front, a body goes over backwards.
-	var side := _side_of(from if from != Vector3.INF else _last_hit_from)
+	var blow := from if from != Vector3.INF else _last_hit_from
+	var side := _side_of(blow)
 	_death_node.animation = "Rifle death (fall backward)" if side == "front" else "Rifle death (fall forward)"
+	var falling := can_ragdoll()
+	var away := global_position - blow if blow != Vector3.INF else global_basis.z
+	away = Vector3(away.x, 0.0, away.z).normalized()
 	end_pose()
 	is_dead = true
 	_aim_target = 0.0
 	_aim_weight = 0.0
 	_modifier.active = false
 	_tree.set("parameters/speed/scale", 1.0)
-	_tree.set("parameters/life/transition_request", "dead")
+	if not falling:
+		_tree.set("parameters/life/transition_request", "dead")
+		return
+	var push := [["Spine2", away * 18.0], ["Hips", away * 8.0]]
+	if hit_point != Vector3.ZERO:
+		# A bullet moves the part it hits.
+		var height := hit_point.y - global_position.y
+		var part := "Head" if height > 1.45 else "Spine2" if height > 1.05 else "Hips" if height > 0.75 else "LeftUpLeg"
+		push.append([part, away * (10.0 if part == "Head" else 22.0)])
+	if ragdoll.active and not ragdoll.partial:
+		ragdoll.start(push)
+	else:
+		ragdoll.clear()
+		_jolt = 0.0
+		add_to_group("ragdolling")
+		var body := get_parent() as CharacterBody3D
+		ragdoll.start(push, body.velocity if body != null else Vector3.ZERO)
+	_hide_for_ragdoll()
 
 func revive() -> void:
 	is_dead = false
+	if ragdoll != null:
+		ragdoll.clear()
+	gun.visible = true
 	_modifier.active = true
 	_tree.set("parameters/life/transition_request", "alive")
 	locomotion = ""
@@ -461,6 +575,15 @@ func revive() -> void:
 
 func _process(delta: float) -> void:
 	_move_face(delta)
+	if ragdoll != null:
+		if _jolt > 0.0:
+			_jolt -= delta
+			if _jolt <= 0.0 and ragdoll.active and ragdoll.partial:
+				ragdoll.freeze()
+				ragdoll.blend_out(0.22)
+		# A body that has come to rest stops costing physics.
+		if is_dead and ragdoll.active and (ragdoll.settled() or ragdoll.age > 5.0):
+			ragdoll.freeze()
 	if _draw_delay > 0.0:
 		_draw_delay -= delta
 		if _draw_delay <= 0.0 and posing == "":

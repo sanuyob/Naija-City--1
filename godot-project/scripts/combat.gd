@@ -46,6 +46,13 @@ var _struck := false
 var _direction := Vector3.FORWARD
 var _parry_time := 0.0
 var _clip := ""
+## Knockdown by physics: lying until still, then rising.
+var _limp := false
+var _rising := -1.0
+## Momentum of the blow that is flooring this fighter, N s.
+var _force := 90.0
+
+const RISE_SECONDS := 1.3
 
 func _init(owner: CharacterBody3D, look: CharacterVisual) -> void:
 	body = owner
@@ -73,6 +80,8 @@ func face(point: Vector3) -> void:
 		body.rotation.y = atan2(-to.x, -to.z)
 
 func reset() -> void:
+	_limp = false
+	_rising = -1.0
 	state = ""
 	move = {}
 	_queued = ""
@@ -214,10 +223,12 @@ func receive(attacker: Fighter, strike: Dictionary, amount: int) -> String:
 	if health_left.call() <= 0:
 		return "down"
 	if strike.react == "down":
+		_force = 130.0 if strike.clip == "Melee_Uppercut" else 100.0
 		_down(_direction)
 		return "down"
 	if strike.react == "heavy":
-		_enter("hit", 0.55, "Hit_Head")
+		_enter("hit", 0.55, "Stagger")
+		visual.jolt(_direction * 45.0 + Vector3.UP * 8.0)
 	else:
 		_enter("hit", 0.3, "Hit_Chest")
 	return "hit"
@@ -226,6 +237,21 @@ func _down(direction: Vector3, seconds := 2.0) -> void:
 	_direction = direction
 	_queued = ""
 	_enter("down", seconds, "Hit_Knockback")
+	_rising = -1.0
+	_limp = visual.can_ragdoll()
+	if _limp:
+		visual.end_pose()
+		visual.fall(direction * _force + Vector3.UP * _force * 0.45, Vector3(body.velocity.x, 0.0, body.velocity.z))
+	_force = 90.0
+
+## Floored by something other than a fist: a car, a thrown crate.
+func knockdown(from: Vector3, force := 150.0) -> void:
+	if health_left.call() <= 0 or untouchable():
+		return
+	var away := body.global_position - from
+	away.y = 0.0
+	_force = force
+	_down(away.normalized())
 
 func _broken(seconds: float) -> void:
 	_queued = ""
@@ -293,6 +319,27 @@ func update(delta: float) -> void:
 		"broken":
 			_show(minf(time * 0.8, visual.clip_length(_clip)))
 			speed = 1.0 * (1.0 - u)
+		"down" when _limp:
+			if _rising < 0.0:
+				# The character follows the loose body, so that hits, cameras
+				# and AI stay with it.
+				var to := visual.ragdoll.hips_position() - body.global_position
+				to.y = 0.0
+				_direction = to.normalized()
+				speed = minf(to.length() * 8.0, 6.0)
+				var still := visual.ragdoll.settled() and visual.ragdoll.grounded()
+				if (still and time >= 0.9) or time > 3.5:
+					_clip = visual.begin_get_up()
+					_rising = 0.0
+					_direction = Vector3.ZERO
+					speed = 0.0
+					_show(0.0)
+			else:
+				_rising += delta
+				_show(minf(_rising / RISE_SECONDS, 1.0) * visual.clip_length(_clip))
+				if _rising >= RISE_SECONDS:
+					_limp = false
+					_end()
 		"down":
 			# Fall, lie a moment, then spring back up.
 			var up := length - 0.85
@@ -304,7 +351,7 @@ func update(delta: float) -> void:
 				_show((time - up) / 0.85 * visual.clip_length("KipUp"))
 		"takedown":
 			_show(lerpf(0.1, 0.85, u))
-	if state != "" and state != "block" and state != "attack" and u >= 1.0:
+	if state != "" and state != "block" and state != "attack" and not (state == "down" and _limp) and u >= 1.0:
 		_end()
 	var planar := _direction * speed
 	body.velocity = Vector3(planar.x, -4.0 if body.is_on_floor() else body.velocity.y - 18.0 * delta, planar.z)

@@ -535,7 +535,7 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, _hit_po
 	fire_down = false
 	_reload_timer = 0.0
 	_respawn_timer = 4.5
-	visual.die()
+	visual.die(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF, _hit_point)
 	player_died.emit()
 
 func _respawn() -> void:

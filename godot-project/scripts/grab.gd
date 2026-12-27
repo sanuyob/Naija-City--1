@@ -168,6 +168,9 @@ func _physics_process(delta: float) -> void:
 			if speed > 6.0 and prop.global_position.distance_to(other.chest_position()) < 1.1 and Time.get_ticks_msec() > prop.get_meta("hit", 0):
 				prop.set_meta("hit", Time.get_ticks_msec() + 600)
 				other.take_damage(int(minf(speed * (2.0 + prop.mass * 0.4), 90.0)), player.global_position)
+				# Something heavy and fast takes the legs from under a raider.
+				if speed * prop.mass > 60.0:
+					other.fighter.knockdown(prop.global_position, clampf(speed * prop.mass * 0.6, 80.0, 180.0))
 				prop.linear_velocity *= -0.2
 	_draw_beam()
 

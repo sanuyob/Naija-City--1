@@ -26,7 +26,7 @@ CLIPS = {
     "Rifle strafe left (aiming)", "Rifle strafe right (aiming)", "Side dodge left", "Side dodge right",
     "Fall", "Stumble and recover", "Hit from front", "Hit from back", "Hit from left", "Hit from right",
     "Rifle hit from back", "Rifle death (fall backward)",
-    "Crouch walk (aiming)", "Punch combo (jab, cross, hook)",
+    "Crouch walk (aiming)", "Get up (from back)", "Get up (from front)", "Punch combo (jab, cross, hook)",
 }
 FACE = ("Skin", "Eyes", "Eyebrows", "Eyelashes", "Teeth", "Tongue")
 HERO_SHAPES = ["eyeBlinkLeft", "eyeBlinkRight", "eyeWideLeft", "eyeWideRight", "eyeSquintLeft", "eyeSquintRight",

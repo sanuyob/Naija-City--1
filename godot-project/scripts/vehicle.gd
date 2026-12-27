@@ -390,6 +390,12 @@ func _on_body_entered(body: Node) -> void:
 		var damage := clampi(roundi(_speed_before_impact * 5.6), 18, 320)
 		body.take_damage(damage, global_position, point)
 		body.velocity += direction * minf(_speed_before_impact * 0.38, 78.0) + Vector3.UP * minf(_speed_before_impact * 0.045, 7.0)
+		# Momentum for the body: knocked down, or flung if the blow was fatal.
+		var force := clampf(_speed_before_impact * 22.0, 80.0, 260.0)
+		if body.health > 0:
+			body.fighter.knockdown(global_position, force)
+		elif body.visual.ragdoll.active:
+			body.visual.ragdoll.start(body.visual._impulses(direction * force + Vector3.UP * force * 0.35))
 	elif body_3d.has_method("apply_vehicle_impact"):
 		body_3d.call("apply_vehicle_impact", _speed_before_impact, direction, point)
 	elif body_3d is RigidBody3D and not body_3d is VehicleBody3D:

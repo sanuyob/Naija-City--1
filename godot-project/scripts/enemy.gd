@@ -493,14 +493,14 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_poi
 		amount *= 2
 	health = maxi(0, health - amount)
 	if health == 0:
-		_die()
+		_die(attacker_position, hit_point)
 		return
 	if not fighter.busy():
 		visual.hit(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF)
 	alert_to(attacker_position if attacker_position != Vector3.ZERO else global_position)
 	_alert_allies()
 
-func _die() -> void:
+func _die(from := Vector3.ZERO, hit_point := Vector3.ZERO) -> void:
 	state = State.DEAD
 	_release_attack()
 	fighter.reset()
@@ -510,5 +510,5 @@ func _die() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	_collision.set_deferred("disabled", true)
-	visual.die()
+	visual.die(from if from != Vector3.ZERO else Vector3.INF, hit_point)
 	get_tree().create_timer(9.0, false).timeout.connect(queue_free)
