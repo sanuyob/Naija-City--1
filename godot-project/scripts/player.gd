@@ -4,16 +4,15 @@ class_name UrbanPlayer
 signal health_changed(current: int, maximum: int)
 signal ammo_changed(current: int, reserve: int)
 signal weapon_fired
-signal hit_confirmed
+## A bullet of the operator's hurt a raider.
+signal hit_confirmed(region: String, amount: int, killed: bool)
+## The trigger was pulled on an empty magazine.
+signal dry_fired(has_reserve: bool)
 signal player_died
 signal melee_landed
 ## Words for the HUD: PARRY, COUNTER, GUARD BROKEN...
 signal combat_call(text: String)
 
-const MAGAZINE := 30
-const FIRE_INTERVAL := 0.12
-const RELOAD_TIME := 1.45
-const BULLET_SPEED := 75.0
 const PITCH_LIMIT := Vector2(-0.75, 0.62)
 
 @export var walk_speed := 1.7
@@ -24,12 +23,11 @@ const PITCH_LIMIT := Vector2(-0.75, 0.62)
 @export var jump_velocity := 6.2
 @export var mouse_sensitivity := 0.0025
 @export var max_health := 100
-@export var shot_damage := 34
-@export var headshot_damage := 68
+@export var weapon: WeaponData = preload("res://data/carbine.tres")
 
 var health := 100
-var ammo := MAGAZINE
-var reserve_ammo := 150
+var ammo := 0
+var reserve_ammo := 0
 var is_driving := false
 var is_alive := true
 ## Set false while the player is flying the drone.
@@ -65,6 +63,8 @@ var look_yaw := 0.0
 var look_pitch := -0.08
 var shots_fired := 0
 
+## This press has had its shot (single-shot weapons), or its dry click.
+var _press_used := false
 var _fire_buffer := 0.0
 var _shot_timer := 0.0
 var _reload_timer := 0.0
@@ -82,6 +82,8 @@ var _was_airborne := false
 var _collision: CollisionShape3D
 
 func _ready() -> void:
+	ammo = weapon.magazine
+	reserve_ammo = weapon.reserve
 	add_to_group("player")
 	collision_layer = Projectile.PLAYER
 	collision_mask = Projectile.WORLD | Projectile.ENEMY | Projectile.CAR
@@ -142,6 +144,7 @@ func add_look(yaw_delta: float, pitch_delta: float) -> void:
 func request_fire(pressed: bool) -> void:
 	fire_down = pressed
 	if pressed:
+		_press_used = false
 		# A quick tap still produces one shot once the weapon is raised.
 		_fire_buffer = 0.35
 
@@ -152,6 +155,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		request_fire(event.pressed)
+	elif event.is_action("fire") and not event.is_echo():
+		request_fire(event.is_pressed())
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -254,15 +259,38 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if _check_landing():
 		return
+	# Where the crosshair is now, as last drawn: raising the weapon moves the
+	# camera, and the shot must not move with it.
+	var sighted := aim_point() if (fire_down or _fire_buffer > 0.0) and _shot_timer <= 0.0 else Vector3.ZERO
 	visual.animate_motion(self, velocity, look_yaw, look_pitch, aiming, false, is_on_floor(), delta)
 	# The head goes where the camera looks.
 	visual.ik.look_point = global_position + Vector3.UP * 1.65 - camera.global_basis.z * 12.0
 	_follow_camera(minf(1.0, delta * 18.0))
 
 	_raise_time = _raise_time + delta if aiming else 0.0
-	var wants_shot := controls_enabled and (fire_down or _fire_buffer > 0.0)
-	if wants_shot and _raise_time >= 0.11 and _facing_aim():
-		_fire_weapon()
+	var trigger := fire_down and (weapon.automatic or not _press_used)
+	var wants_shot := controls_enabled and (trigger or _fire_buffer > 0.0 and not _press_used or _fire_buffer > 0.0 and weapon.automatic)
+	if fire_down or _fire_buffer > 0.0:
+		# Turn to the crosshair at once rather than making the shot wait.
+		if controls_enabled and not _facing_aim():
+			var was := rotation.y
+			rotation.y = look_yaw
+			visual.ik.turned(wrapf(was - rotation.y, -PI, PI))
+		if controls_enabled and ammo <= 0 and not _press_used:
+			_dry_fire()
+			return
+	if wants_shot and _raise_time >= weapon.raise_seconds:
+		_fire_weapon(sighted)
+
+## Click, say so, and reload if there is anything to reload with.
+func _dry_fire() -> void:
+	_press_used = true
+	_fire_buffer = 0.0
+	if _reload_timer > 0.0:
+		return
+	Effects.sound(get_parent(), "click", global_position + Vector3.UP * 1.3, 6.0)
+	dry_fired.emit(reserve_ammo > 0)
+	reload_weapon()
 
 
 func sprinting_input(strength: float) -> bool:
@@ -491,9 +519,15 @@ func aim_point() -> Vector3:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 140.0, Projectile.WORLD | Projectile.ENEMY | Projectile.CAR)
 	query.exclude = [get_rid()]
 	var hit := space.intersect_ray(query)
+	var skip: Array[RID] = [get_rid()]
+	while not hit.is_empty() and hit.collider is RaiderAI:
+		var part := HitRegions.test((hit.collider as RaiderAI).visual, hit.position - direction * 0.05, hit.position + direction * 1.3)
+		if not part.is_empty():
+			return part.point
+		skip.append((hit.collider as RaiderAI).get_rid())
+		query.exclude = skip
+		hit = space.intersect_ray(query)
 	var point: Vector3 = hit.get("position", origin + direction * 90.0)
-	if not hit.is_empty() and hit.collider is RaiderAI:
-		return point
 	var best_dot := cos(deg_to_rad(4.5))
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var enemy := node as RaiderAI
@@ -509,42 +543,44 @@ func aim_point() -> Vector3:
 			point = chest
 	return point
 
-func _fire_weapon() -> void:
+func _fire_weapon(sighted: Vector3) -> void:
 	if _shot_timer > 0.0 or _reload_timer > 0.0:
 		return
 	if ammo <= 0:
-		_fire_buffer = 0.0
-		reload_weapon()
 		return
-	_shot_timer = FIRE_INTERVAL
+	_press_used = true
+	_shot_timer = weapon.fire_interval
 	_fire_buffer = 0.0
 	_aim_hold = 0.55
 	ammo -= 1
 	shots_fired += 1
 	var muzzle := visual.muzzle.global_position
 	var chest := global_position + Vector3.UP * 1.4
+	# On the very first frame the rifle is still coming up.
+	if _raise_time < 0.1:
+		muzzle = global_position + Vector3.UP * 1.45 - global_basis.z * 0.6 + global_basis.x * 0.18
 	# Never let a muzzle poking through a wall shoot from the far side.
 	var blocked := PhysicsRayQueryParameters3D.create(chest, muzzle, Projectile.WORLD)
 	if not get_world_3d().direct_space_state.intersect_ray(blocked).is_empty():
 		muzzle = chest
-	var bullet := Projectile.fire(get_parent(), muzzle, aim_point() - muzzle, BULLET_SPEED, shot_damage, Projectile.WORLD | Projectile.ENEMY | Projectile.CAR, self, Color(1.0, 0.72, 0.2))
-	bullet.struck.connect(_on_bullet_struck)
+	var bullet := Projectile.fire(get_parent(), muzzle, (sighted if sighted != Vector3.ZERO else aim_point()) - muzzle, weapon.bullet_speed, weapon.body_damage, Projectile.WORLD | Projectile.ENEMY | Projectile.CAR, self, Color(1.0, 0.72, 0.2))
+	bullet.head_damage = weapon.head_damage
+	bullet.wounded.connect(_on_bullet_wounded)
 	visual.shoot()
 	Effects.muzzle_flash(visual.muzzle, Color(1.0, 0.66, 0.22))
 	Effects.sound(get_parent(), "shot", muzzle, -4.0)
-	add_look(randf_range(-0.004, 0.004), 0.006)
+	add_look(randf_range(-weapon.recoil_side, weapon.recoil_side), weapon.recoil_up)
 	ammo_changed.emit(ammo, reserve_ammo)
 	weapon_fired.emit()
 	get_tree().call_group("enemies", "hear_noise", global_position, 45.0)
 
-func _on_bullet_struck(target: Node, _point: Vector3) -> void:
-	if target is RaiderAI:
-		hit_confirmed.emit()
+func _on_bullet_wounded(_target: Node, region: String, amount: int, killed: bool) -> void:
+	hit_confirmed.emit(region, amount, killed)
 
 func reload_weapon() -> void:
-	if not is_alive or is_driving or parkour.active() or _reload_timer > 0.0 or ammo >= MAGAZINE or reserve_ammo <= 0:
+	if not is_alive or is_driving or parkour.active() or _reload_timer > 0.0 or ammo >= weapon.magazine or reserve_ammo <= 0:
 		return
-	_reload_timer = RELOAD_TIME
+	_reload_timer = weapon.reload_seconds
 	visual.reload()
 	Effects.sound(get_parent(), "click", global_position + Vector3.UP, 0.0)
 
@@ -552,7 +588,7 @@ func is_reloading() -> bool:
 	return _reload_timer > 0.0
 
 func _finish_reload() -> void:
-	var amount := mini(MAGAZINE - ammo, reserve_ammo)
+	var amount := mini(weapon.magazine - ammo, reserve_ammo)
 	ammo += amount
 	reserve_ammo -= amount
 	ammo_changed.emit(ammo, reserve_ammo)
@@ -624,8 +660,8 @@ func _respawn() -> void:
 	global_position = _spawn_position
 	velocity = Vector3.ZERO
 	health = max_health
-	ammo = MAGAZINE
-	reserve_ammo = 150
+	ammo = weapon.magazine
+	reserve_ammo = weapon.reserve
 	visual.revive()
 	fighter.reset()
 	reset_fall()

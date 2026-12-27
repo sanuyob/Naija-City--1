@@ -182,8 +182,7 @@ func _draw() -> void:
 	if player.is_driving:
 		_text(Vector2(centre.x - 110, screen.y - 34), "%d km/h  CAR %d%%" % [roundi(hud.vehicle.get_speed_kph()), roundi(hud.vehicle.get_condition())], 22, Color.WHITE, 220)
 		return
-	var ammo := "RELOADING" if player.is_reloading() else "%d  /  %d" % [player.ammo, player.reserve_ammo]
-	_text(Vector2(centre.x - 110, screen.y - 32), ammo, 28, RED if player.ammo <= 6 else Color.WHITE, 220)
+	_text(Vector2(centre.x - 110, screen.y - 32), hud.ammo_text(), 28, RED if player.ammo <= 6 else Color.WHITE, 220)
 	if not player.is_alive:
 		_text(Vector2(0, centre.y), "OPERATOR DOWN", 46, RED, screen.x)
 		return
@@ -192,8 +191,35 @@ func _draw() -> void:
 		skin.draw_line(centre + axis * gap, centre + axis * (gap + 11.0), Color.WHITE, 2.5)
 	skin.draw_circle(centre, 2.0, Color.WHITE)
 	if hud._hit_time > 0.0:
+		var head := hud.hit_region == "head"
+		var mark := ORANGE if head else Color.WHITE
+		if hud.hit_killed:
+			mark = RED
+		var reach := 30.0 if head or hud.hit_killed else 22.0
 		for axis in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			skin.draw_line(centre + axis * 9.0, centre + axis * 22.0, RED, 4.0)
+			skin.draw_line(centre + axis * 9.0, centre + axis * reach, mark, 6.0 if head else 4.0)
+		var words := "HEADSHOT " if head else ""
+		if hud.hit_killed:
+			words += "DOWN "
+		if hud.hit_amount > 0:
+			_text(centre + Vector2(26, -22), "%s-%d" % [words, hud.hit_amount], 22 if head else 18, mark)
+	_enemy_bars()
+
+## A bar over each raider recently hurt, read straight from its health.
+func _enemy_bars() -> void:
+	var camera := hud.player.camera
+	for enemy in hud.enemies:
+		if not is_instance_valid(enemy) or enemy.is_boss or enemy.health <= 0 or enemy.hurt_time <= 0.0:
+			continue
+		var above: Vector3 = enemy.global_position + Vector3.UP * 2.1
+		if camera.is_position_behind(above):
+			continue
+		var at := camera.unproject_position(above)
+		var sight := PhysicsRayQueryParameters3D.create(camera.global_position, enemy.chest_position(), Projectile.WORLD)
+		if not camera.get_world_3d().direct_space_state.intersect_ray(sight).is_empty():
+			continue
+		skin.draw_rect(Rect2(at - Vector2(33, 4), Vector2(66, 8)), Color(0, 0, 0, 0.65))
+		skin.draw_rect(Rect2(at - Vector2(32, 3), Vector2(64.0 * enemy.health / enemy.maximum_health, 6)), RED)
 
 func _compass(x: float, yaw: float) -> void:
 	_panel(Rect2(x - 180, 14, 360, 34))

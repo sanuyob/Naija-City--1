@@ -83,6 +83,7 @@ func _setup_input() -> void:
 	_add_key("melee", KEY_Q)
 	_add_key("block", KEY_V)
 	_add_key("dodge", KEY_C)
+	_add_key("fire", KEY_ENTER)
 	_add_key("kick", KEY_J)
 	_add_key("clinch", KEY_K)
 	_add_key("style", KEY_L)
@@ -945,6 +946,7 @@ func _spawn_hud() -> void:
 	car.vehicle_disabled.connect(func(): hud.show_toast("VEHICLE DISABLED - ENGINE DAMAGED", 2.0))
 	player.player_died.connect(func(): hud.show_toast("RESPAWNING...", 3.0))
 	player.hit_confirmed.connect(hud.show_hit_marker)
+	player.dry_fired.connect(hud.show_dry_fire)
 	player.combat_call.connect(func(text: String): hud.show_toast(text, 0.7))
 
 func _on_player_health_changed(current: int, _maximum: int) -> void:

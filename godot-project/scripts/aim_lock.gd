@@ -35,7 +35,8 @@ func _process(delta: float) -> void:
 			_drag = Vector2.ZERO
 		if target == null:
 			target = _pick()
-	if target != null:
+	# A crosshair already on the head is left there, not pulled to the chest.
+	if target != null and not _on_head(target):
 		var d := (target.chest_position() - _origin()).normalized()
 		var weight := 1.0 - exp(-20.0 * delta)
 		# The finger still moves the view a little, so a swipe can break free.
@@ -44,6 +45,11 @@ func _process(delta: float) -> void:
 
 func _origin() -> Vector3:
 	return player.camera.project_ray_origin(player.camera.get_viewport().get_visible_rect().size * 0.5)
+
+func _on_head(enemy: RaiderAI) -> bool:
+	var from := _origin()
+	var part := HitRegions.test(enemy.visual, from, from - player.camera.global_basis.z * 60.0)
+	return part.get("region", "") == "head"
 
 func _visible(enemy: RaiderAI) -> bool:
 	if enemy.health <= 0 or player.global_position.distance_to(enemy.global_position) > 55.0:

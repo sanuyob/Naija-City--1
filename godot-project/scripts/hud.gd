@@ -12,6 +12,10 @@ var _canvas: Control
 var _toast := ""
 var _toast_time := 0.0
 var _hit_time := 0.0
+## What the marker shows: a head shot and a kill each look different.
+var hit_region := "body"
+var hit_killed := false
+var hit_amount := 0
 var _hurt_time := 0.0
 var _last_health := 100
 var _victory := false
@@ -156,9 +160,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _victory and event.is_action_pressed("ui_accept"):
 		get_tree().reload_current_scene()
 
-func show_hit_marker() -> void:
-	_hit_time = 0.18
-	Effects.sound(player.get_parent(), "hit", player.camera.global_position, -10.0)
+func show_hit_marker(region := "body", amount := 0, killed := false) -> void:
+	_hit_time = 0.6 if killed or region == "head" else 0.25
+	hit_region = region
+	hit_killed = killed
+	hit_amount = amount
+	var head := region == "head"
+	Effects.sound(player.get_parent(), "ping" if head or killed else "hit", player.camera.global_position, -8.0 if head or killed else -10.0)
+
+func show_dry_fire(has_reserve: bool) -> void:
+	show_toast("MAGAZINE EMPTY - RELOADING" if has_reserve else "OUT OF AMMO", 1.3)
+
+func ammo_text() -> String:
+	if player.is_reloading():
+		return "RELOADING"
+	if player.ammo <= 0:
+		return "EMPTY  /  %d" % player.reserve_ammo
+	return "%d  /  %d" % [player.ammo, player.reserve_ammo]
 
 func show_toast(message: String, duration: float = 1.3) -> void:
 	_toast = message
@@ -253,8 +271,7 @@ func _draw_hud() -> void:
 		return
 	_bar(Rect2(24, 24, 260, 18), player.health / float(player.max_health), Color(0.14, 0.75, 0.55) if player.health > 30 else Color(0.9, 0.2, 0.15))
 	_text(Vector2(24, 68), "HP %d" % player.health, 20)
-	var ammo_text := "RELOADING..." if player.is_reloading() else "AMMO %d / %d" % [player.ammo, player.reserve_ammo]
-	_text(Vector2(24, 100), ammo_text, 28, Color(1.0, 0.45, 0.3) if player.ammo <= 6 else Color.WHITE)
+	_text(Vector2(24, 100), ammo_text(), 28, Color(1.0, 0.45, 0.3) if player.ammo <= 6 else Color.WHITE)
 	_text(Vector2(0, 40), "CLEAR THE DISTRICT  -  HOSTILES %d" % alive_count(), 22, Color(0.9, 0.97, 1.0), HORIZONTAL_ALIGNMENT_CENTER, screen.x)
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy.is_boss and enemy.health > 0:

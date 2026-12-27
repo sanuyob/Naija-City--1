@@ -113,6 +113,7 @@ func _run() -> void:
 	await test_ragdoll()
 	await test_ik()
 	await test_martial()
+	await test_gunplay()
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -244,7 +245,7 @@ func test_fire() -> void:
 	await tap("reload")
 	check(player.is_reloading() and player.visual.is_reload_animating(), "RELOAD starts with its animation")
 	await frames(100)
-	check(player.ammo == UrbanPlayer.MAGAZINE, "reload refills the magazine", "%d / %d" % [player.ammo, player.reserve_ammo])
+	check(player.ammo == player.weapon.magazine, "reload refills the magazine", "%d / %d" % [player.ammo, player.reserve_ammo])
 	player.ammo = 0
 	await tap("fire")
 	await frames(20)
@@ -946,8 +947,32 @@ func test_martial() -> void:
 	check(moves.has("flying_kick") or moves.has("flying_knee"), "he leaps in from range", str(moves.keys()))
 	check(arts.size() >= 3, "he switches between arts", str(arts.keys()))
 	check(moves.keys().filter(func(m): return m.ends_with("kick") or m in ["teep", "elbow"]).size() >= 3, "he uses kicks and elbows")
-	check(holds.has("clinch"), "he clinches and throws", str(holds.keys()))
+	check(not holds.is_empty(), "he takes the fight to a hold", str(holds.keys()))
 	check(lost >= 200, "standing still against him is fatal", "%d damage in 40 s, first at %.1f s" % [lost, first_blow / 60.0])
+
+	await load_game()
+	park_others(3)
+	boss = place_enemy(3, Vector3(0, 0.05, 0.8), PI)
+	boss.process_mode = Node.PROCESS_MODE_INHERIT
+	player.global_position = Vector3(0, 0.05, 2.2)
+	player.look_yaw = 0.0
+	player.max_health = 100000
+	player.health = 100000
+	boss.alert_to(player.global_position)
+	boss._leap_wait = 60.0
+	holds = {}
+	# The BLOCK button only appears once the HUD has seen him.
+	await frames(2)
+	touch(4, pad.centre_of("block"), true)
+	check(player.fighter.state == "block" or pad.buttons.block.down == 1, "the guard is up")
+	for i in 900:
+		await frames(1)
+		if boss.fighter.state in ["clinch", "throw"]:
+			holds[boss.fighter.state] = true
+		if holds.has("throw"):
+			break
+	touch(4, pad.centre_of("block"), false)
+	check(holds.has("clinch") and holds.has("throw"), "a guard held against him gets clinched and thrown", str(holds.keys()))
 
 	await load_game()
 	park_others(3)
@@ -965,6 +990,172 @@ func test_martial() -> void:
 		if boss.global_position.z > 11.0:
 			break
 	check(vaulted and boss.global_position.z > 10.5, "he vaults a wall to get at you", "z %.1f vaulted %s" % [boss.global_position.z, vaulted])
+
+## Turns the camera until the crosshair lies on a point.
+func aim_at(point: Vector3) -> void:
+	var camera := player.camera
+	for i in 14:
+		var centre := camera.get_viewport().get_visible_rect().size * 0.5
+		var from := camera.project_ray_origin(centre)
+		var have := camera.project_ray_normal(centre)
+		var want := (point - from).normalized()
+		player.look_yaw += wrapf(atan2(-want.x, -want.z) - atan2(-have.x, -have.z), -PI, PI)
+		player.look_pitch += asin(want.y) - asin(have.y)
+		await frames(3)
+
+func bone_spot(who: RaiderAI, bone: String) -> Vector3:
+	var skeleton := who.visual.skeleton
+	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+
+## A raider standing 8 m ahead of the operator, with every hit recorded.
+func range_setup(hits: Array) -> RaiderAI:
+	await load_game()
+	park_others(0)
+	player.global_position = Vector3(0, 0.1, 36)
+	var enemy := dummy(0, Vector3(0, 0.05, 28))
+	player.hit_confirmed.connect(func(region: String, amount: int, killed: bool): hits.append([region, amount, killed]))
+	await frames(20)
+	return enemy
+
+func head_of(enemy: RaiderAI) -> Vector3:
+	return bone_spot(enemy, "Head").lerp(bone_spot(enemy, "HeadTop_End"), 0.5)
+
+## Presses where a real touch lands: before the frame's game logic, not between
+## it and the camera's own update.
+func shoot_once() -> void:
+	await physics_frame
+	await tap("fire")
+	await frames(30)
+
+func key(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func test_gunplay() -> void:
+	print("\n== Gunplay ==")
+	var hits: Array = []
+	var enemy := await range_setup(hits)
+	await aim_at(bone_spot(enemy, "Spine1"))
+	var ammo := player.ammo
+	touch(0, pad.centre_of("fire"), true)
+	await frames(1)
+	check(player.ammo == ammo - 1, "FIRE shoots on the touch itself", "%d -> %d after one frame" % [ammo, player.ammo])
+	touch(0, pad.centre_of("fire"), false)
+	await frames(30)
+	check(enemy.health == 100 - 34, "body hit takes body damage from the real HP", "hp %d" % enemy.health)
+	check(hits == [["body", 34, false]], "one shot reports one body hit", str(hits))
+	check(enemy.hurt_time > 0.0, "the health bar is raised for the raider who was hit")
+	check(hud.hit_region == "body" and hud.hit_amount == 34, "the marker shows a body hit")
+
+	hits = []
+	enemy = await range_setup(hits)
+	await aim_at(head_of(enemy))
+	await shoot_once()
+	check(enemy.health == 100 - 68 and hits == [["head", 68, false]], "a head shot takes head damage", "hp %d %s" % [enemy.health, str(hits)])
+	check(hud.hit_region == "head", "the marker says headshot")
+
+	hits = []
+	enemy = await range_setup(hits)
+	await aim_at(enemy.global_position + Vector3(1.6, 1.2, 0))
+	await shoot_once()
+	check(enemy.health == 100 and hits.is_empty(), "a miss hurts nothing and shows nothing", "hp %d" % enemy.health)
+
+	# Just beside the head is inside the collision capsule but not the head.
+	var beside := head_of(enemy) + Vector3(0.27, 0.02, 0)
+	var bullet := Projectile.fire(game, beside + Vector3(0, 0, 5), Vector3(0, 0, -1), 75.0, 34, Projectile.WORLD | Projectile.ENEMY, player, Color.WHITE)
+	bullet.head_damage = 68
+	await frames(20)
+	check(enemy.health == 100, "a round past the ear is not a head shot, or a hit", "hp %d" % enemy.health)
+	# The shoulder is high on the capsule and is not the head.
+	var shoulder := bone_spot(enemy, "LeftArm").lerp(bone_spot(enemy, "LeftForeArm"), 0.15)
+	bullet = Projectile.fire(game, shoulder + Vector3(0, 0, 5), Vector3(0, 0, -1), 75.0, 34, Projectile.WORLD | Projectile.ENEMY, player, Color.WHITE)
+	bullet.head_damage = 68
+	await frames(20)
+	check(enemy.health == 100 - 34, "a shoulder hit counts as body", "hp %d" % enemy.health)
+
+	hits = []
+	enemy = await range_setup(hits)
+	await aim_at(bone_spot(enemy, "Spine1"))
+	block(Vector3(0, 1.5, 32), Vector3(8, 3, 0.4))
+	await frames(5)
+	await shoot_once()
+	check(enemy.health == 100 and hits.is_empty(), "a wall blocks the shot", "hp %d" % enemy.health)
+
+	hits = []
+	enemy = await range_setup(hits)
+	await aim_at(bone_spot(enemy, "Spine1"))
+	touch(0, pad.centre_of("fire"), true)
+	await frames(90)
+	touch(0, pad.centre_of("fire"), false)
+	await frames(30)
+	var kills := hits.filter(func(h): return h[2])
+	check(enemy.health == 0 and enemy.state == RaiderAI.State.DEAD and kills.size() == 1, "holding FIRE kills, and the death is reported once", str(hits))
+	var total := 0
+	for h in hits:
+		total += h[1]
+	check(total == 100, "damage reported adds up to exactly the health lost", "%d" % total)
+	var reported := hits.size()
+	check(enemy.take_damage(50, player.global_position) == 0, "a dead raider takes no more damage")
+	await shoot_once()
+	check(hits.size() == reported, "no hit feedback after death")
+
+	enemy = await range_setup([])
+	player.ammo = 0
+	var said: Array = []
+	player.dry_fired.connect(func(has_reserve: bool): said.append(has_reserve))
+	var shots := player.shots_fired
+	touch(0, pad.centre_of("fire"), true)
+	await frames(10)
+	check(player.shots_fired == shots and bullets().is_empty(), "an empty magazine does not fire")
+	check(said == [true] and hud._toast.begins_with("MAGAZINE EMPTY") and player.is_reloading(), "it clicks, says so once and reloads", "%s '%s'" % [str(said), hud._toast])
+	await frames(40)
+	check(player.shots_fired == shots, "no shot while reloading")
+	await frames(90)
+	check(player.shots_fired > shots, "an automatic weapon carries on once reloaded")
+	touch(0, pad.centre_of("fire"), false)
+	await frames(30)
+	ammo = player.ammo
+	var reserve := player.reserve_ammo
+	await tap("reload")
+	await tap("fire")
+	check(player.ammo == ammo, "FIRE does nothing during a reload")
+	await frames(110)
+	check(player.ammo == 30 and player.reserve_ammo == reserve - (30 - ammo), "a reload moves rounds from the reserve", "%d / %d" % [player.ammo, player.reserve_ammo])
+	player.ammo = 0
+	player.reserve_ammo = 0
+	said.clear()
+	await shoot_once()
+	check(said == [false] and hud._toast == "OUT OF AMMO" and not player.is_reloading(), "with no reserve it says OUT OF AMMO", hud._toast)
+	check(hud.ammo_text().begins_with("EMPTY"), "the ammo counter reads EMPTY", hud.ammo_text())
+
+	enemy = await range_setup([])
+	player.weapon = player.weapon.duplicate()
+	player.weapon.automatic = false
+	shots = player.shots_fired
+	touch(0, pad.centre_of("fire"), true)
+	await frames(60)
+	touch(0, pad.centre_of("fire"), false)
+	await frames(10)
+	check(player.shots_fired == shots + 1, "a single-shot weapon fires once however long it is held", "%d" % (player.shots_fired - shots))
+	await shoot_once()
+	check(player.shots_fired == shots + 2, "and again on the next press")
+
+	enemy = await range_setup([])
+	shots = player.shots_fired
+	key(KEY_ENTER, true)
+	await frames(1)
+	check(player.shots_fired == shots + 1, "the keyboard FIRE key shoots at once")
+	await frames(40)
+	check(player.shots_fired > shots + 3, "holding the key repeats", "%d" % (player.shots_fired - shots))
+	key(KEY_ENTER, false)
+	await frames(2)
+	shots = player.shots_fired
+	await frames(30)
+	check(player.shots_fired == shots, "releasing the key stops it")
 
 func test_melee() -> void:
 	print("\n== Hand to hand ==")

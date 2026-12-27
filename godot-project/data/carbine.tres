@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "CARBINE"
+automatic = true
+magazine = 30
+reserve = 150
+fire_interval = 0.12
+reload_seconds = 1.45
+raise_seconds = 0.0
+bullet_speed = 75.0
+body_damage = 34
+head_damage = 68
+recoil_up = 0.006
+recoil_side = 0.004

@@ -50,6 +50,8 @@ var shots_fired := 0
 var crouched := false
 ## Seconds left during which the drone keeps this raider outlined.
 var tagged_time := 0.0
+## Seconds left during which the health bar shows over this raider.
+var hurt_time := 0.0
 
 var _home := Vector3.ZERO
 var _destination := Vector3.ZERO
@@ -260,6 +262,7 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 	tagged_time = maxf(0.0, tagged_time - delta)
+	hurt_time = maxf(0.0, hurt_time - delta)
 	_cooldown = maxf(0.0, _cooldown - delta)
 	_burst_gap = maxf(0.0, _burst_gap - delta)
 	_think -= delta
@@ -676,19 +679,22 @@ func _update_vault(delta: float) -> void:
 		_vault = {}
 		visual.end_pose()
 
-func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_point: Vector3 = Vector3.ZERO) -> void:
+## Returns the health actually removed; nothing once dead. Head shots are
+## decided by the caller from the part that was hit, not by height here.
+func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_point: Vector3 = Vector3.ZERO) -> int:
 	if amount <= 0 or state == State.DEAD:
-		return
-	if hit_point != Vector3.ZERO and hit_point.y > global_position.y + _capsule.height - 0.34:
-		amount *= 2
-	health = maxi(0, health - amount)
+		return 0
+	var taken := mini(amount, health)
+	health -= taken
+	hurt_time = 3.0
 	if health == 0:
 		_die(attacker_position, hit_point)
-		return
+		return taken
 	if not fighter.busy():
 		visual.hit(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF)
 	alert_to(attacker_position if attacker_position != Vector3.ZERO else global_position)
 	_alert_allies()
+	return taken
 
 func _die(from := Vector3.ZERO, hit_point := Vector3.ZERO) -> void:
 	state = State.DEAD
