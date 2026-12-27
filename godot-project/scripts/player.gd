@@ -43,6 +43,14 @@ var melee_down := false
 ## Remembers a tap too short to be seen as held.
 var melee_tap := false
 var block_down := false
+var kick_down := false
+var kick_tap := false
+## One-shot presses of the CLINCH, DISARM and STYLE buttons.
+var grapple_tap := false
+var disarm_tap := false
+var style_tap := false
+var _kick_held := -1.0
+var _kick_spent := false
 var fighter: Fighter
 var touch_slide := false
 var parkour: Parkour
@@ -193,6 +201,10 @@ func _physics_process(delta: float) -> void:
 		parkour.update(delta, direction * strength, jump_pressed, drop_pressed)
 		_melee_held = -1.0
 		melee_tap = false
+		_kick_held = -1.0
+		kick_tap = false
+		grapple_tap = false
+		disarm_tap = false
 		_raise_time = 0.0
 		_follow_camera(minf(1.0, delta * 12.0))
 		return
@@ -215,7 +227,7 @@ func _physics_process(delta: float) -> void:
 			speed = walk_speed
 		else:
 			speed = jog_speed * (0.75 if aiming else 1.0)
-	var wanted := Vector2(direction.x, direction.z) * speed
+	var wanted := Vector2(direction.x, direction.z) * speed * fighter.move_speed_scale()
 	var rate := acceleration if wanted.length() > Vector2(velocity.x, velocity.z).length() else deceleration
 	var planar := Vector2(velocity.x, velocity.z).move_toward(wanted, rate * delta)
 	velocity.x = planar.x
@@ -258,14 +270,55 @@ func sprinting_input(strength: float) -> bool:
 
 ## True when a raider is close enough for hands to matter.
 func in_brawl() -> bool:
-	return is_alive and not is_driving and fighter.nearest(4.5) != null
+	return is_alive and not is_driving and (fighter.partner != null or fighter.nearest(4.5) != null or fighter.floored(4.5) != null)
+
+## Where the chest is, for line of sight checks.
+func chest_height() -> Vector3:
+	return global_position + Vector3.UP * 1.2
 
 ## Tap MELEE for a quick blow, hold it for a heavy one. Returns whether the
 ## SLIDE/DODGE press is still unused.
 func _fight_input(delta: float, stick: Vector3, drop_pressed: bool, sprinting: bool) -> bool:
+	var style_pressed := style_tap or Input.is_action_just_pressed("style")
+	var grapple_pressed := grapple_tap or Input.is_action_just_pressed("clinch")
+	var disarm_pressed := disarm_tap or Input.is_action_just_pressed("disarm")
+	style_tap = false
+	grapple_tap = false
+	disarm_tap = false
 	if not controls_enabled or not is_on_floor():
 		_melee_held = -1.0
+		_kick_held = -1.0
+		kick_tap = false
 		return drop_pressed
+	if style_pressed:
+		combat_call.emit(fighter.cycle_style())
+	if fighter.state in Fighter.GRAPPLES:
+		_hold_input(stick, grapple_pressed, drop_pressed)
+		return false
+	var aim := stick.normalized() if stick.length() > 0.2 else Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
+	if grapple_pressed:
+		fighter.block(false)
+		if fighter.grapple(aim) != "":
+			cancel_weapon()
+	if disarm_pressed:
+		fighter.block(false)
+		if fighter.disarm(aim):
+			cancel_weapon()
+	var kicking := kick_down or Input.is_action_pressed("kick")
+	if Input.is_action_just_pressed("kick"):
+		kick_tap = true
+	if not kicking:
+		_kick_spent = false
+	if (kicking or kick_tap) and not _kick_spent:
+		_kick_held = maxf(_kick_held, 0.0) + (delta if kicking else 0.0)
+	if _kick_held >= 0.0 and (not kicking or _kick_held >= 0.45):
+		_kick_spent = kicking
+		var power_kick := _kick_held >= 0.3
+		_kick_held = -1.0
+		fighter.block(false)
+		if fighter.kick(aim, power_kick, sprinting):
+			cancel_weapon()
+	kick_tap = false
 	var held := melee_down or Input.is_action_pressed("melee")
 	if not held:
 		_melee_spent = false
@@ -292,6 +345,31 @@ func _fight_input(delta: float, stick: Vector3, drop_pressed: bool, sprinting: b
 		return false
 	return drop_pressed
 
+## In a hold the buttons change: MELEE and KICK hit, CLINCH throws or lets go.
+## Held by someone else, any of them helps to break free.
+func _hold_input(stick: Vector3, grapple_pressed: bool, drop_pressed: bool) -> void:
+	cancel_weapon()
+	var melee := melee_tap or Input.is_action_just_pressed("melee")
+	var kick := kick_tap or Input.is_action_just_pressed("kick")
+	melee_tap = false
+	kick_tap = false
+	_melee_held = -1.0
+	_kick_held = -1.0
+	_melee_spent = melee_down
+	_kick_spent = kick_down
+	match fighter.state:
+		"clinch", "mount":
+			if grapple_pressed:
+				if fighter.state == "clinch":
+					fighter.throw(stick.normalized() if stick.length() > 0.2 else Vector3.ZERO)
+				else:
+					fighter.release()
+			elif melee or kick:
+				fighter.grapple_strike(kick)
+		"clinched", "mounted":
+			if melee or kick or grapple_pressed or drop_pressed or Input.is_action_just_pressed("dodge"):
+				fighter.struggle += 0.22
+
 func _strike(stick: Vector3, charge: float) -> void:
 	var aim := stick.normalized() if stick.length() > 0.2 else Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 	var other := fighter.nearest(2.3, aim)
@@ -315,12 +393,13 @@ func show_blow(victim: Fighter, move: Dictionary, result: String) -> void:
 			combat_call.emit("PERFECT DODGE")
 		return
 	var at := victim.body.global_position + Vector3.UP * 1.45
-	var heavy: bool = result in ["down", "broken", "takedown", "parried"] or move.react != "light"
+	var heavy: bool = result in ["down", "broken", "takedown", "parried", "throw", "slam"] or move.react != "light"
 	Effects.sound(get_parent(), "punch" if result not in ["blocked", "parried"] else "block", at, 4.0 if heavy else 0.0)
 	Effects.impact(get_parent(), at, Vector3.UP, false)
 	_shake = maxf(_shake, 0.11 if heavy else 0.045)
 	_hit_stop(0.09 if heavy else 0.045)
-	var words := {"parried": "PARRY!", "broken": "GUARD BROKEN", "takedown": "TAKEDOWN", "blocked": "BLOCKED"}
+	var words := {"parried": "PARRY!", "broken": "GUARD BROKEN", "takedown": "TAKEDOWN", "blocked": "BLOCKED",
+		"clinch": "CLINCH", "throw": "THROW", "mount": "MOUNTED", "disarm": "DISARMED", "slam": "SLAM!", "stuffed": "GRAB STUFFED", "escape": "BROKE FREE"}
 	if words.has(result):
 		combat_call.emit(words[result])
 	elif result == "down":

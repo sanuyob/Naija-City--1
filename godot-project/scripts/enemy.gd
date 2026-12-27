@@ -18,11 +18,19 @@ const BULLET_SPEED := 48.0
 ## Fighting style; decides the combos and how often blows are answered.
 @export var style := "brawler"
 
+## grab: chance to stuff a clinch. escape: how fast a hold is broken, per second.
 const STYLES := {
-	"boxer":    {"combos": [["jab", "cross"], ["jab", "cross", "hook"], ["jab"]], "block": 0.42, "dodge": 0.2, "parry": 0.0, "pause": 1.3},
-	"striker":  {"combos": [["knee"], ["jab", "uppercut"], ["cross", "knee"]], "block": 0.28, "dodge": 0.12, "parry": 0.0, "pause": 1.5},
-	"brawler":  {"combos": [["hook"], ["cross", "cross"], ["hook", "uppercut"]], "block": 0.18, "dodge": 0.08, "parry": 0.0, "pause": 1.6},
-	"warlord":  {"combos": [["jab", "cross", "uppercut"], ["knee", "hook"], ["hook", "hook", "uppercut"]], "block": 0.55, "dodge": 0.15, "parry": 0.25, "pause": 0.9},
+	"boxer":    {"art": "boxing", "combos": [["jab", "cross"], ["jab", "cross", "hook"], ["jab"]], "block": 0.42, "dodge": 0.2, "parry": 0.0, "pause": 1.3, "grab": 0.15, "escape": 0.25},
+	"striker":  {"art": "muaythai", "combos": [["knee"], ["low_kick", "cross"], ["jab", "round_kick"], ["front_kick"]], "block": 0.28, "dodge": 0.12, "parry": 0.0, "pause": 1.5, "grab": 0.2, "escape": 0.25},
+	"brawler":  {"art": "boxing", "combos": [["hook"], ["cross", "cross"], ["hook", "front_kick"]], "block": 0.18, "dodge": 0.08, "parry": 0.0, "pause": 1.6, "grab": 0.05, "escape": 0.2},
+	"warlord":  {"art": "boxing", "combos": [["jab", "cross", "uppercut"]], "block": 0.55, "dodge": 0.22, "parry": 0.3, "pause": 0.8, "grab": 0.6, "escape": 0.65},
+}
+## The district boss changes art as he fights.
+const BOSS_ARTS := {
+	"boxing": [["jab", "cross", "hook", "uppercut"], ["jab", "jab", "cross"], ["cross", "hook"]],
+	"karate": [["jab", "cross", "front_kick"], ["front_kick", "side_kick"], ["cross", "round_kick", "side_kick"]],
+	"taekwondo": [["round_kick", "spin_kick"], ["front_kick", "axe_kick"], ["jab", "round_kick", "axe_kick"]],
+	"muaythai": [["low_kick", "elbow", "knee"], ["jab", "low_kick", "round_kick"], ["teep", "round_kick"], ["elbow", "elbow", "knee"]],
 }
 
 ## Only one raider presses the attack at a time; the rest circle.
@@ -61,6 +69,17 @@ var _lost_time := 0.0
 var _blind := true
 var _search_left := 0
 var fighter: Fighter
+## The rifle has been taken: hands and feet only from now on.
+var disarmed := false
+var _art_time := 6.0
+var _leap_wait := 2.0
+## Seconds spent stepping back to make room for a leap.
+var _backing := 0.0
+var _hold_wait := 0.6
+var _hold_blows := 0
+var _mount_wait := 0.0
+## A vault or climb under way: {from, to, time, length, clip, rise}.
+var _vault: Dictionary = {}
 var _combo: Array = []
 var _pause := 0.6
 var _guard_time := 0.0
@@ -98,8 +117,24 @@ func _ready() -> void:
 	fighter.health_left = func() -> int: return health
 	fighter.hurt = func(amount: int, from: Vector3) -> void: take_damage(amount, from)
 	fighter.unaware = func() -> bool: return state != State.COMBAT
+	fighter.armed = func() -> bool: return not disarmed and health > 0 and (not is_boss or fighter.state in ["broken", "hit"])
+	fighter.take_weapon = func() -> void:
+		var grab := get_tree().get_first_node_in_group("grab")
+		if grab != null:
+			grab._disarm(self)
+	_apply_style()
 	_circle = 1.0 if randf() < 0.5 else -1.0
 	_wait = randf_range(3.0, 6.0)
+
+func _apply_style() -> void:
+	var skill: Dictionary = STYLES[style]
+	fighter.style = skill.art
+	fighter.grab_defence = skill.grab
+	fighter.escape_rate = skill.escape
+
+## The boss below half health hits sooner and more often.
+func enraged() -> bool:
+	return is_boss and health < maximum_health / 2
 
 func chest_position() -> Vector3:
 	return global_position + Vector3.UP * (0.8 if crouched else _height * 0.66)
@@ -239,12 +274,18 @@ func _physics_process(delta: float) -> void:
 		_sense(0.15)
 
 	fighter.tick(delta)
+	_leap_wait = maxf(0.0, _leap_wait - delta)
+	_mount_wait = maxf(0.0, _mount_wait - delta)
+	if not _vault.is_empty():
+		_update_vault(delta)
+		return
 	_pause = maxf(0.0, _pause - delta)
 	if fighter.state == "block":
 		_guard_time -= delta
 		if _guard_time <= 0.0:
 			fighter.block(false)
 	_read_attack()
+	_work_hold(delta)
 	if fighter.busy():
 		fighter.update(delta)
 		_aim_yaw = rotation.y
@@ -286,13 +327,14 @@ func _physics_process(delta: float) -> void:
 					_wait = 1.4
 		State.COMBAT:
 			wanted = _fight(delta)
-			aiming = _reload <= 0.0 and not (crouched and _cooldown > 0.35) and not _brawling()
+			aiming = not disarmed and _reload <= 0.0 and not (crouched and _cooldown > 0.35) and not _brawling()
 
 	if wanted.length() > 0.1 and state != State.SEARCH and not (state == State.COMBAT and sees_target):
 		_aim_yaw = atan2(-wanted.x, -wanted.z)
 		_aim_pitch = 0.0
 	if state == State.PATROL and wanted.length() < 0.1:
 		_aim_yaw = rotation.y
+	wanted *= fighter.move_speed_scale() * (1.2 if enraged() else 1.0)
 	var planar := Vector2(velocity.x, velocity.z).move_toward(Vector2(wanted.x, wanted.z), 12.0 * delta)
 	velocity.x = planar.x
 	velocity.z = planar.y
@@ -359,9 +401,16 @@ func _fight(delta: float) -> Vector3:
 		return Vector3.ZERO
 
 	var distance := global_position.distance_to(target.global_position)
+	if is_boss and state == State.COMBAT and sees_target and target.global_position.y > global_position.y + 0.9 or is_boss and not sees_target:
+		if _try_vault(last_known - global_position, target.global_position.y > global_position.y + 0.9):
+			return Vector3.ZERO
 	if _brawling():
 		return _brawl(distance)
 	_release_attack()
+	if disarmed:
+		# Nothing to shoot with: close in.
+		_go_to(last_known)
+		return _path_velocity(move_speed, delta)
 
 	_cover_time -= delta
 	if _cover_time <= 0.0:
@@ -427,7 +476,8 @@ func _fire_round() -> void:
 # ------------------------------------------------------------- hand to hand
 
 func _brawling() -> bool:
-	return sees_target and is_instance_valid(target) and not target.is_driving and global_position.distance_to(target.global_position) < 3.4 and absf(global_position.y - target.global_position.y) < 1.2
+	var reach := 6.5 if is_boss else 5.0 if disarmed else 3.4
+	return sees_target and is_instance_valid(target) and not target.is_driving and global_position.distance_to(target.global_position) < reach and absf(global_position.y - target.global_position.y) < 1.2
 
 ## Guard or slip when the operator throws something this way.
 func _read_attack() -> void:
@@ -468,22 +518,64 @@ func _brawl(distance: float) -> Vector3:
 	rotation.y = _aim_yaw
 	if not is_instance_valid(_attacker) or _attacker.state == State.DEAD or not _attacker._brawling():
 		_attacker = null
+	# The boss drops on top of a floored operator.
+	if is_boss and fighter.ready() and target.fighter.state == "down" and _mount_wait <= 0.0:
+		if distance < 1.8 and fighter.floored() != null:
+			_mount_wait = 9.0
+			_release_attack()
+			_start_hold()
+			return Vector3.ZERO
+		if distance < 4.0:
+			return toward * move_speed
 	if target.fighter.untouchable() or target.parkour.active():
 		return Vector3.ZERO
+	if is_boss:
+		if _try_vault(offset, false):
+			return Vector3.ZERO
+		# A parry or a slipped blow is answered at once.
+		if fighter.counter_time > 0.0 and fighter.ready() and distance < 2.4:
+			fighter.block(false)
+			_attacker = self
+			fighter.heavy(toward)
+			return Vector3.ZERO
+		# Now and then he steps out, to come back through the air.
+		if _leap_wait <= 0.0 and distance <= 3.0 and _combo.is_empty() and fighter.ready():
+			_backing += get_physics_process_delta_time()
+			if _backing > 1.4:   # no room behind him
+				_leap_wait = 4.0
+				_backing = 0.0
+			return -toward * move_speed
+		# Leap across the gap.
+		if _leap_wait <= 0.0 and distance > 2.8 and distance < 5.2 and fighter.ready() and _line_clear(chest_position(), target.chest_height()):
+			_backing = 0.0
+			_leap_wait = 3.5 if enraged() else 6.0
+			_attacker = self
+			_combo.clear()
+			fighter.telegraphed(Fighter.STYLES[fighter.style].flying, 1.05 if enraged() else 1.2)
+			return Vector3.ZERO
 	if not _combo.is_empty():
 		# Keep the string going unless the operator has left.
 		if distance < 2.4 and fighter.ready():
-			fighter.telegraphed(_combo.pop_front(), 1.45 if _combo.size() > 0 else 1.3)
+			var slow := 1.45 if _combo.size() > 1 else 1.3
+			if is_boss:
+				slow = 1.02 if enraged() else 1.15
+			fighter.telegraphed(_combo.pop_front(), slow)
 			if _combo.is_empty():
 				_attacker = null
-				_pause = STYLES[style].pause * randf_range(0.8, 1.3)
+				_pause = STYLES[style].pause * randf_range(0.8, 1.3) * (0.6 if enraged() else 1.0)
 		elif distance >= 2.4:
 			_release_attack()
 		return Vector3.ZERO
-	var mine := _attacker == null or _attacker == self
+	var mine := is_boss or _attacker == null or _attacker == self
 	if mine and _pause <= 0.0 and distance < 1.8:
 		_attacker = self
-		_combo = (STYLES[style].combos.pick_random() as Array).duplicate()
+		# A guard is answered with a clinch, which goes straight through it.
+		if is_boss and distance < 1.6 and fighter.ready() and (target.fighter.state == "block" or randf() < 0.18):
+			_pause = 1.2
+			_start_hold()
+			return Vector3.ZERO
+		var combos: Array = BOSS_ARTS[fighter.style] if is_boss else STYLES[style].combos
+		_combo = (combos.pick_random() as Array).duplicate()
 		return Vector3.ZERO
 	var keep := 1.3 if mine else 2.6
 	if distance > keep:
@@ -491,6 +583,98 @@ func _brawl(distance: float) -> Vector3:
 	if not mine:
 		return toward.cross(Vector3.UP) * _circle * 1.2
 	return Vector3.ZERO
+
+## Changes the boss's art every few seconds, and says so.
+func _change_art(delta: float) -> void:
+	_art_time -= delta
+	if _art_time > 0.0 or not fighter.ready() or not _combo.is_empty():
+		return
+	_art_time = randf_range(6.0, 9.0)
+	var arts := BOSS_ARTS.keys()
+	arts.erase(fighter.style)
+	fighter.style = arts.pick_random()
+	if is_instance_valid(target) and _brawling():
+		target.combat_call.emit("WARLORD: " + Fighter.STYLES[fighter.style].name)
+
+func _start_hold() -> void:
+	_hold_wait = 0.55
+	_hold_blows = 0
+	fighter.block(false)
+	fighter.grapple()
+
+## What this raider does while it has hold of the operator.
+func _work_hold(delta: float) -> void:
+	if is_boss and state == State.COMBAT:
+		_change_art(delta)
+	if not (fighter.state == "clinch" or fighter.state == "mount"):
+		return
+	_hold_wait -= delta
+	if _hold_wait > 0.0:
+		return
+	_hold_wait = 0.6 if enraged() else 0.8
+	if _hold_blows < 2 and fighter.grapple_strike():
+		_hold_blows += 1
+	elif fighter.state == "clinch":
+		fighter.throw()
+	else:
+		fighter.release()
+
+# ------------------------------------------------------------------ parkour
+
+## Over or up whatever stands between the boss and the operator.
+func _try_vault(toward: Vector3, climbing: bool) -> bool:
+	if not is_boss or not fighter.ready() or not is_on_floor():
+		return false
+	var flat := Vector3(toward.x, 0.0, toward.z).normalized()
+	if flat == Vector3.ZERO:
+		return false
+	var space := get_world_3d().direct_space_state
+	var low := global_position + Vector3.UP * 0.55
+	var ahead := space.intersect_ray(PhysicsRayQueryParameters3D.create(low, low + flat * 1.3, Projectile.WORLD))
+	if ahead.is_empty():
+		return false
+	var over: Vector3 = ahead.position + flat * 0.25
+	var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(over.x, global_position.y + 3.6, over.z), Vector3(over.x, global_position.y, over.z), Projectile.WORLD))
+	if top.is_empty():
+		return false
+	var height: float = top.position.y - global_position.y
+	if height < 0.4 or height > 3.2 or height > 1.3 and not climbing:
+		return false
+	var to: Vector3 = top.position
+	var clip := "ClimbUp_2m" if height > 1.3 else "StepUp"
+	if height <= 1.3 and not climbing:
+		# A low wall is cleared to the floor beyond it.
+		var beyond: Vector3 = ahead.position + flat * 1.5
+		var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(beyond.x, top.position.y + 0.6, beyond.z), Vector3(beyond.x, global_position.y - 1.0, beyond.z), Projectile.WORLD))
+		if not floor_hit.is_empty() and floor_hit.position.y < global_position.y + 0.35:
+			to = floor_hit.position
+			clip = "SafetyVault"
+	if not visual._room_at(to + Vector3.UP * 0.05, self):
+		return false
+	_vault = {"from": global_position, "to": to + Vector3.UP * 0.02, "time": 0.0, "length": 0.75 if height <= 1.3 else 1.25, "clip": clip, "height": height}
+	rotation.y = atan2(-flat.x, -flat.z)
+	_aim_yaw = rotation.y
+	velocity = Vector3.ZERO
+	_release_attack()
+	return true
+
+func _update_vault(delta: float) -> void:
+	_vault.time += delta
+	var u := clampf(_vault.time / _vault.length, 0.0, 1.0)
+	var from: Vector3 = _vault.from
+	var to: Vector3 = _vault.to
+	var at := from.lerp(to, u)
+	if _vault.clip == "SafetyVault":
+		at.y += sin(u * PI) * (float(_vault.height) + 0.15)
+	else:
+		# Up first, then on to it.
+		at = from.lerp(to, smoothstep(0.4, 1.0, u))
+		at.y = lerpf(from.y, to.y, smoothstep(0.0, 0.7, u))
+	global_position = at
+	visual.pose(_vault.clip, u * visual.clip_length(_vault.clip))
+	if u >= 1.0:
+		_vault = {}
+		visual.end_pose()
 
 func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_point: Vector3 = Vector3.ZERO) -> void:
 	if amount <= 0 or state == State.DEAD:
@@ -508,6 +692,7 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_poi
 
 func _die(from := Vector3.ZERO, hit_point := Vector3.ZERO) -> void:
 	state = State.DEAD
+	_vault = {}
 	_release_attack()
 	fighter.reset()
 	sees_target = false

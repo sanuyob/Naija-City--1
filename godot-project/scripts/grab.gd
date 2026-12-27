@@ -17,6 +17,9 @@ var _controls: TouchControls
 var _beam: MeshInstance3D
 var _wait := 0
 
+func _ready() -> void:
+	add_to_group("grab")
+
 func _process(_delta: float) -> void:
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as UrbanPlayer
@@ -195,6 +198,7 @@ func _pull(delta: float, hands: Vector3) -> void:
 
 func _disarm(enemy: RaiderAI) -> RigidBody3D:
 	disarmed.append(enemy)
+	enemy.disarmed = true
 	var rifle := _prop(Vector3(0.12, 0.2, 0.8), enemy.chest_position(), 3.5, Color(0.08, 0.08, 0.09))
 	rifle.get_child(1).mesh = enemy.visual.gun.get_child(0).mesh
 	rifle.get_child(1).material_override = enemy.visual.gun.get_child(0).material_override
@@ -255,6 +259,7 @@ func _prop(size: Vector3, at: Vector3, mass: float, colour: Color, round_shape :
 	body.add_child(mesh)
 	body.position = at
 	player.get_parent().add_child(body)
+	body.add_to_group("combat_props")
 	props.append(body)
 	return body
 

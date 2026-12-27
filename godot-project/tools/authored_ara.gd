@@ -4,6 +4,7 @@ extends RefCounted
 ## All positions are in body space: metres, x to the right, y up from the feet,
 ## z forwards.
 
+const Martial := preload("res://tools/authored_martial.gd")
 const HEIGHT := {"Mija": 1.81, "Bala": 1.80, "Tunde": 1.77, "Kola": 1.76}
 const FPS := 30.0
 ## Must agree with parkour.gd.
@@ -293,3 +294,4 @@ func build() -> void:
 	_bake("Zip_Hang", 1.2, true, _zip)
 	_bake("Melee_Hook", 0.47, false, _hook)
 	_bake("Parry", 0.34, false, _parry)
+	Martial.new(self).build()

@@ -15,7 +15,9 @@ const LAYOUT := {
 	"drone": [Vector2(-70, -446), 52, PURPLE], "map": [Vector2(-200, -404), 52, CYAN],
 	"grab": [Vector2(-374, -358), 52, CYAN], "aim": [Vector2(-526, -330), 50, RED],
 	"view": [Vector2(-520, -460), 40, BLUE], "block": [Vector2(-566, -190), 52, BLUE],
-	"car": [Vector2(-590, -74), 50, CYAN], "gfx": [Vector2(-330, -668), 28, BLUE],
+	"car": [Vector2(-590, -74), 50, CYAN], "kick": [Vector2(-378, -474), 56, ORANGE],
+	"clinch": [Vector2(-684, -188), 52, PURPLE], "style": [Vector2(-816, -70), 40, BLUE],
+	"disarm": [Vector2(-282, -548), 48, RED], "gfx": [Vector2(-330, -668), 28, BLUE],
 }
 const BLUR := "shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;

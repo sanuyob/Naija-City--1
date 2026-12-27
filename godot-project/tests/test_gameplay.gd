@@ -112,6 +112,7 @@ func _run() -> void:
 	await test_melee()
 	await test_ragdoll()
 	await test_ik()
+	await test_martial()
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -758,6 +759,10 @@ func duel(index := 0, gap := 1.3) -> RaiderAI:
 	park_others(index)
 	var enemy := dummy(index, Vector3(0, 0.05, 2.0 - gap))
 	enemy.style = "brawler"
+	enemy._apply_style()
+	# Tests of holds must not depend on luck.
+	enemy.fighter.grab_defence = 0.0
+	enemy.fighter.escape_rate = 0.0
 	player.global_position = Vector3(0, 0.05, 2.0)
 	player.look_yaw = 0.0
 	player.rotation.y = 0.0
@@ -772,6 +777,194 @@ func step_dummy(enemy: RaiderAI, count: int) -> void:
 		if enemy.fighter.busy():
 			enemy.fighter.update(1.0 / 60.0)
 		await frames(1)
+
+## Steps both sides of a fight and waits.
+func fight_frames(enemy: RaiderAI, count: int) -> void:
+	await step_dummy(enemy, count)
+
+func foot_gap(victim: RaiderAI) -> float:
+	var foot: Vector3 = await drawn(player, "RightToeBase")
+	return Vector2(foot.x - victim.global_position.x, foot.z - victim.global_position.z).length()
+
+func test_martial() -> void:
+	print("\n== Martial arts ==")
+	var enemy := await duel()
+	check(pad.groups.has("brawl") and pad.is_shown("kick") and pad.is_shown("clinch") and pad.is_shown("style"), "KICK, CLINCH and STYLE appear in a brawl")
+	await tap("kick")
+	var first := player.fighter.move_name
+	await fight_frames(enemy, 45)
+	check(first == "front_kick" and enemy.health == 100 - 13, "tapping KICK lands a front kick", "%s hp %d" % [first, enemy.health])
+	enemy = await duel()
+	var seen: Array = []
+	for i in 4:
+		await tap("style")
+		seen.append(player.fighter.style)
+	check(seen == ["karate", "taekwondo", "muaythai", "boxing"], "STYLE cycles the four arts", str(seen))
+
+	for name: String in ["front_kick", "side_kick", "round_kick", "low_kick", "teep", "axe_kick", "spin_kick", "elbow"]:
+		enemy = await duel(0, 1.4)
+		player.fighter._attack(name, Vector3.ZERO)
+		var gap := 9.0
+		var move: Dictionary = Fighter.MOVES[name]
+		for i in int(move.time * 60.0 * 0.62):
+			await fight_frames(enemy, 1)
+			if name != "elbow":
+				gap = minf(gap, await foot_gap(enemy))
+		check(enemy.health == 100 - int(move.damage), "%s lands" % name, "hp %d" % enemy.health)
+		if name != "elbow":
+			check(gap < 0.55, "%s: the foot reaches the body" % name, "%.2f m from its centre" % gap)
+
+	for style: Array in [["karate", "flying_kick"], ["muaythai", "flying_knee"]]:
+		enemy = await duel(0, 3.8)
+		player.fighter.style = style[0]
+		player.fighter.kick(Vector3.ZERO, false, true)
+		var named := player.fighter.move_name
+		await fight_frames(enemy, 60)
+		check(named == style[1] and enemy.health < 100, "a running KICK is a %s" % style[1].replace("_", " "), "%s hp %d" % [named, enemy.health])
+
+	enemy = await duel()
+	player.fighter._attack("low_kick", Vector3.ZERO)
+	await fight_frames(enemy, 30)
+	check(enemy.fighter.slowed > 1.5 and enemy.fighter.move_speed_scale() < 1.0, "a low kick slows the leg")
+
+	enemy = await duel()
+	block(Vector3(0, 1.0, enemy.global_position.z - 1.2), Vector3(3, 2, 0.4))
+	await frames(2)
+	player.fighter._attack("teep", Vector3.ZERO)
+	await fight_frames(enemy, 45)
+	check(enemy.health <= 100 - 12 - 12, "a teep into a wall hurts twice", "hp %d" % enemy.health)
+
+	enemy = await duel(0, 3.0)
+	player.look_yaw = 0.0
+	var grab := get_first_node_in_group("grab")
+	var crate: RigidBody3D = grab._prop(Vector3.ONE * 0.4, player.global_position + Vector3(0, 0.25, -0.9), 6.0, Color.BROWN)
+	await frames(20)
+	enemy.process_mode = Node.PROCESS_MODE_INHERIT
+	player.fighter._attack("front_kick", Vector3.ZERO)
+	await fight_frames(enemy, 60)
+	check(enemy.health < 100, "a kicked crate flies into a raider", "hp %d, crate %.1f m on" % [enemy.health, 2.0 - crate.global_position.z])
+
+	print("\n== Grappling ==")
+	enemy = await duel()
+	await tap("clinch")
+	await fight_frames(enemy, 15)
+	check(player.fighter.state == "clinch" and enemy.fighter.state == "clinched", "CLINCH takes hold", "%s / %s" % [player.fighter.state, enemy.fighter.state])
+	var apart := player.global_position.distance_to(enemy.global_position)
+	check(apart > 0.55 and apart < 1.0, "the two stand chest to chest", "%.2f m" % apart)
+	check(pad.buttons.clinch.label == "THROW", "the button now says THROW")
+	await tap("melee")
+	await fight_frames(enemy, 40)
+	check(enemy.health == 100 - 14, "a knee from the clinch", "hp %d" % enemy.health)
+	await tap("clinch")
+	await fight_frames(enemy, 30)
+	check(enemy.fighter.state == "down" and enemy.health <= 100 - 14 - 22, "CLINCH again throws them down", "%s hp %d" % [enemy.fighter.state, enemy.health])
+	await fight_frames(enemy, 30)
+	check(player.fighter.state == "" and player.fighter.partner == null and enemy.fighter.partner == null, "the hold is let go after a throw")
+
+	await fight_frames(enemy, 20)
+	check(pad.groups.has("brawl") and pad.buttons.clinch.label == "MOUNT", "MOUNT is offered over a floored raider", pad.buttons.clinch.label)
+	player.global_position = enemy.global_position + Vector3(0, 0, 1.2)
+	await tap("clinch")
+	await fight_frames(enemy, 30)
+	check(player.fighter.state == "mount" and enemy.fighter.state == "mounted", "CLINCH drops astride them", "%s / %s" % [player.fighter.state, enemy.fighter.state])
+	var head: Vector3 = await drawn(enemy, "Head")
+	var hips: Vector3 = await drawn(player, "Hips")
+	var under: Vector3 = await drawn(enemy, "Hips")
+	check(head.y < 0.6 and hips.y < 0.75 and hips.distance_to(under) < 0.6, "one lies flat, the other sits on them",
+		"head %.2f, hips %.2f, %.2f apart" % [head.y, hips.y, hips.distance_to(under)])
+	var before := enemy.health
+	await tap("melee")
+	await fight_frames(enemy, 35)
+	check(enemy.health == before - 11, "a punch from the mount", "%d -> %d" % [before, enemy.health])
+	await tap("clinch")
+	await fight_frames(enemy, 70)
+	check(player.fighter.state == "" and enemy.fighter.state == "", "GET UP ends it and both stand", "%s / %s" % [player.fighter.state, enemy.fighter.state])
+
+	enemy = await duel()
+	enemy.fighter.escape_rate = 0.65
+	player.fighter.grapple()
+	await fight_frames(enemy, 110)
+	check(enemy.fighter.partner == null and player.fighter.partner == null, "a strong fighter breaks the clinch unaided", enemy.fighter.state)
+
+	enemy = await duel()
+	enemy.fighter.grapple()
+	await fight_frames(enemy, 12)
+	check(player.fighter.state == "clinched", "a raider can clinch the operator", player.fighter.state)
+	for i in 5:
+		await tap("melee")
+	await fight_frames(enemy, 4)
+	check(player.fighter.partner == null and enemy.fighter.partner == null, "tapping breaks free", player.fighter.state)
+
+	enemy = await duel()
+	enemy.fighter.block(true, false)
+	enemy.fighter.grab_defence = 0.0
+	check(player.fighter.grapple() == "clinch", "a clinch goes through a block")
+	enemy.health = 0
+	enemy._die()
+	await frames(5)
+	check(player.fighter.partner == null and player.fighter.state == "", "the hold ends if they die in it", player.fighter.state)
+
+	print("\n== Disarm ==")
+	enemy = await duel()
+	enemy.process_mode = Node.PROCESS_MODE_INHERIT
+	await frames(3)
+	check(pad.is_shown("disarm"), "DISARM appears beside an armed raider")
+	await tap("disarm")
+	await fight_frames(enemy, 45)
+	check(enemy.disarmed and not enemy.visual.gun.visible, "the rifle is torn away")
+	await frames(3)
+	check(not pad.is_shown("disarm"), "DISARM goes once they are unarmed")
+	enemy = await duel(3)
+	check(not enemy.fighter.armed.call(), "the warlord cannot be disarmed while ready")
+	enemy.fighter._broken(1.0)
+	check(enemy.fighter.armed.call(), "he can while his guard is broken")
+
+	print("\n== The warlord ==")
+	await load_game()
+	park_others(3)
+	var boss := place_enemy(3, Vector3(0, 0.05, -2.0), PI)
+	boss.process_mode = Node.PROCESS_MODE_INHERIT
+	player.global_position = Vector3(0, 0.05, 2.2)
+	player.look_yaw = 0.0
+	player.max_health = 100000
+	player.health = 100000
+	boss.alert_to(player.global_position)
+	var moves := {}
+	var arts := {}
+	var holds := {}
+	var first_blow := -1
+	for i in 2400:
+		await frames(1)
+		arts[boss.fighter.style] = true
+		if boss.fighter.state == "attack":
+			moves[boss.fighter.move_name] = true
+		if boss.fighter.state in ["clinch", "mount", "throw"]:
+			holds[boss.fighter.state] = true
+		if first_blow < 0 and player.health < player.max_health:
+			first_blow = i
+	var lost := player.max_health - player.health
+	check(moves.has("flying_kick") or moves.has("flying_knee"), "he leaps in from range", str(moves.keys()))
+	check(arts.size() >= 3, "he switches between arts", str(arts.keys()))
+	check(moves.keys().filter(func(m): return m.ends_with("kick") or m in ["teep", "elbow"]).size() >= 3, "he uses kicks and elbows")
+	check(holds.has("clinch"), "he clinches and throws", str(holds.keys()))
+	check(lost >= 200, "standing still against him is fatal", "%d damage in 40 s, first at %.1f s" % [lost, first_blow / 60.0])
+
+	await load_game()
+	park_others(3)
+	boss = place_enemy(3, Vector3(0, 0.05, 9.0), PI)
+	boss.process_mode = Node.PROCESS_MODE_INHERIT
+	boss.rotation.y = PI
+	player.global_position = Vector3(0, 0.05, 15.0)
+	block(Vector3(0, 0.5, 10.0), Vector3(14, 1.0, 0.4))
+	await frames(3)
+	boss.alert_to(player.global_position)
+	var vaulted := false
+	for i in 420:
+		await frames(1)
+		vaulted = vaulted or not boss._vault.is_empty()
+		if boss.global_position.z > 11.0:
+			break
+	check(vaulted and boss.global_position.z > 10.5, "he vaults a wall to get at you", "z %.1f vaulted %s" % [boss.global_position.z, vaulted])
 
 func test_melee() -> void:
 	print("\n== Hand to hand ==")

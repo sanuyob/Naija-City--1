@@ -71,6 +71,15 @@ func _on_pressed(id: String) -> void:
 			player.melee_tap = true
 		"block":
 			player.block_down = true
+		"kick":
+			player.kick_down = true
+			player.kick_tap = true
+		"clinch":
+			player.grapple_tap = true
+		"disarm":
+			player.disarm_tap = true
+		"style":
+			player.style_tap = true
 		"drone":
 			drone.deploy()
 		"map":
@@ -120,6 +129,8 @@ func _on_released(id: String) -> void:
 		player.melee_down = false
 	elif id == "block":
 		player.block_down = false
+	elif id == "kick":
+		player.kick_down = false
 	elif id == "brake":
 		player.touch_brake = false
 	elif id == "thrust":
@@ -197,9 +208,26 @@ func _process(delta: float) -> void:
 		var hanging := player.parkour.hanging()
 		controls.buttons.jump.label = "CLIMB" if hanging else "JUMP"
 		var brawl := player.in_brawl()
+		_label_holds(brawl)
 		controls.buttons.slide.label = "DROP" if hanging else ("DODGE" if brawl and not player.sprint_toggle else "SLIDE")
 	_canvas.queue_redraw()
 	controls.queue_redraw()
+
+## The close-combat buttons say what they would do right now.
+func _label_holds(brawl: bool) -> void:
+	var fighter := player.fighter
+	var label := "CLINCH"
+	match fighter.state:
+		"clinch": label = "THROW"
+		"mount": label = "GET UP"
+		"clinched", "mounted": label = "BREAK!"
+		_:
+			if brawl and fighter.floored() != null:
+				label = "MOUNT"
+	controls.buttons.clinch.label = label
+	controls.buttons.style.label = Fighter.STYLES[fighter.style].name.replace(" ", "\n")
+	var other := fighter.nearest(1.9) if brawl and fighter.ready() else null
+	controls.buttons.disarm.group = "brawl" if other != null and other.armed.call() else "off"
 
 func _text(at: Vector2, value: String, size_: int, colour := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	var font := ThemeDB.fallback_font

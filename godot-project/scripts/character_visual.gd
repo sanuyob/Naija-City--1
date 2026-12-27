@@ -5,7 +5,9 @@ class_name CharacterVisual
 
 const POSES := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop", "Roll",
 	"Punch_Jab", "Punch_Cross", "Punch_Enter", "Hit_Chest", "Hit_Head", "Melee_Hook", "Melee_Knee", "Melee_Uppercut", "Hit_Knockback", "KipUp",
-	"Hang", "Shimmy_L", "Shimmy_R", "Ledge_Grab", "Lower", "Pull_Up", "Zip_Hang", "Dodge_L", "Dodge_R", "Roll_Back", "Stagger", "GetUp_Back", "GetUp_Front"]
+	"Hang", "Shimmy_L", "Shimmy_R", "Ledge_Grab", "Lower", "Pull_Up", "Zip_Hang", "Dodge_L", "Dodge_R", "Roll_Back", "Stagger", "GetUp_Back", "GetUp_Front",
+	"K_Front", "K_Side", "K_Round", "K_Low", "K_Teep", "K_Axe", "K_Spin", "K_Fly", "K_FlyKnee", "E_Elbow",
+	"G_Clinch", "G_Clinched", "G_Clinch_Knee", "G_Throw", "G_Mount", "G_Mount_Punch", "G_Disarm"]
 ## Poses with a fitting clip of Ara's own. Every other pose is retargeted by
 ## tools/retarget_ara.gd so it keeps the timing the game code is synced to.
 const OWN_CLIPS := {"Punch_Enter": "Block (unarmed)", "Hit_Knockback": "Knockdown", "Dodge_L": "Side dodge left", "Dodge_R": "Side dodge right", "Stagger": "Stumble and recover",
@@ -373,6 +375,44 @@ func begin_get_up() -> String:
 		body.force_update_transform())
 	ragdoll.blend_out(0.4)
 	return clip
+
+## Where the last frame of the knockdown puts a bone, relative to the body.
+func _lying_offset(bone_name: String) -> Vector3:
+	var clip := _player.get_animation(_full_name("Hit_Knockback"))
+	var at := _pose_in(clip, skeleton.find_bone(bone_name), clip.length - 0.001).origin * model.scale.y
+	return Vector3(-at.x, at.y, -at.z)
+
+func lying_hips() -> Vector3:
+	var body := get_parent() as Node3D
+	var at := _lying_offset("Hips")
+	return body.global_position + body.global_basis * Vector3(at.x, 0.0, at.z)
+
+## Settles a floored body flat in the knockdown pose, where it lies now.
+## Returns the direction from its hips to its head.
+func lie_down() -> Vector3:
+	var body := get_parent() as CollisionObject3D
+	var head := body.global_basis.z
+	var hips := body.global_position
+	if ragdoll != null and ragdoll.active and not ragdoll.partial:
+		head = ragdoll.head_direction()
+		hips = ragdoll.hips_position()
+	head.y = 0.0
+	head = head.normalized() if head.length() > 0.1 else body.global_basis.z
+	var along := _lying_offset("Head") - _lying_offset("Hips")
+	var yaw := atan2(head.x, head.z) - atan2(along.x, along.z)
+	var offset := _lying_offset("Hips")
+	var spot := hips - Basis(Vector3.UP, yaw) * Vector3(offset.x, 0.0, offset.z)
+	spot.y = body.global_position.y
+	if not _room_at(spot, body):
+		spot = body.global_position
+	if ragdoll != null:
+		ragdoll.clear()
+	_jolt = 0.0
+	body.global_position = spot
+	body.rotation.y = yaw
+	end_pose()
+	pose("Hit_Knockback", clip_length("Hit_Knockback"))
+	return head
 
 func _room_at(at: Vector3, body: CollisionObject3D) -> bool:
 	var shape := CapsuleShape3D.new()
