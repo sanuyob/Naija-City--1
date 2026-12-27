@@ -243,6 +243,8 @@ func _physics_process(delta: float) -> void:
 	if _check_landing():
 		return
 	visual.animate_motion(self, velocity, look_yaw, look_pitch, aiming, false, is_on_floor(), delta)
+	# The head goes where the camera looks.
+	visual.ik.look_point = global_position + Vector3.UP * 1.65 - camera.global_basis.z * 12.0
 	_follow_camera(minf(1.0, delta * 18.0))
 
 	_raise_time = _raise_time + delta if aiming else 0.0

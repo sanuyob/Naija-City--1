@@ -679,6 +679,14 @@ func _build_gun() -> void:
 	muzzle.position = Vector3(0, 0.058, 0.58)
 	gun.add_child(muzzle)
 
+## How hard the carbine is kicking, 0 to 1.
+func recoil() -> float:
+	return _recoil
+
+## The carbine's turn as the hand alone would carry it.
+func carried_basis() -> Basis:
+	return skeleton.global_basis.orthonormalized() * skeleton.get_bone_global_pose(_socket_bone).basis.orthonormalized() * _grip_offset
+
 ## Where the carbine sits: in the WeaponR socket, the barrel levelled along the
 ## aim while aiming.
 func gun_pose() -> Transform3D:

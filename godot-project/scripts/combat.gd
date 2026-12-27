@@ -77,7 +77,9 @@ func forward() -> Vector3:
 func face(point: Vector3) -> void:
 	var to := point - body.global_position
 	if Vector2(to.x, to.z).length() > 0.05:
+		var was := body.rotation.y
 		body.rotation.y = atan2(-to.x, -to.z)
+		visual.ik.turned(wrapf(was - body.rotation.y, -PI, PI))
 
 func reset() -> void:
 	_limp = false
@@ -286,8 +288,16 @@ func update(delta: float) -> void:
 			var other := nearest(3.2, _direction)
 			# Step in until the blow is in range, not through the opponent.
 			var room := 9.0 if other == null else Vector2(other.body.global_position.x - body.global_position.x, other.body.global_position.z - body.global_position.z).length()
-			if u < float(move.hit) and room > 1.05:
+			# A knee carries the body in by itself, so it starts from farther off.
+			if u < float(move.hit) and room > (1.1 if move_name == "knee" else 0.9):
 				speed = float(move.lunge)
+			# The fist finds the opponent's head, and stops on it.
+			if other != null and move_name != "knee" and room <= float(move.reach):
+				var at := float(move.hit)
+				var weight := smoothstep(at - 0.3, at - 0.02, u) * (1.0 - smoothstep(at + 0.05, at + 0.3, u))
+				if weight > 0.0:
+					var point := other.visual.ik.bone_point("Head")
+					visual.ik.strike(point + Vector3.DOWN * (0.1 if move_name == "uppercut" else 0.0), weight)
 			if not _struck and u >= float(move.hit):
 				_strike()
 			# The recovery can be cut short by the next move of a combo.

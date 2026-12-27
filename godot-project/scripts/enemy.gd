@@ -300,6 +300,12 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_set_height(crouched)
 	visual.animate_motion(self, velocity, _aim_yaw, _aim_pitch, aiming, crouched, true, delta)
+	# An alerted raider watches the target, or where it was last seen.
+	visual.ik.look_point = Vector3.INF
+	if target != null and sees_target:
+		visual.ik.look_point = target.global_position + Vector3.UP * 1.6
+	elif state == State.COMBAT or state == State.SEARCH:
+		visual.ik.look_point = last_known + Vector3.UP * 1.6
 
 func _set_height(low: bool) -> void:
 	var height := _height * (0.66 if low else 1.0)

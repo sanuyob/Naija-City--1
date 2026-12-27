@@ -24,6 +24,7 @@ var _from := Vector3.ZERO
 var _origin := Vector3.ZERO
 var _into := Vector3.FORWARD
 var _height := 0.0
+var _face_point := Vector3.ZERO
 var _length := 0.0
 var _top := 0.0
 var _clip := ""
@@ -45,6 +46,19 @@ func active() -> bool:
 
 func hanging() -> bool:
 	return move == "hang"
+
+## Puts the hands on the lip of the ledge being climbed.
+func _grip_ledge(weight: float) -> void:
+	var face := _origin + _into * (HANG_REACH + 0.03)
+	face.y = _top + 0.02
+	player.visual.ik.hold_ledge(face, _into, weight)
+
+## The lip of the obstacle being climbed or vaulted, as probed when starting.
+func found_face(height: float) -> Vector3:
+	return Vector3(_face_point.x, _from.y + height, _face_point.z)
+
+func _grip_top(point: Vector3, weight: float) -> void:
+	player.visual.ik.hold_ledge(point, _into, weight)
 
 # ------------------------------------------------------------------ sensing
 
@@ -167,6 +181,7 @@ func _start_step(found: Dictionary) -> bool:
 func _start_vault(found: Dictionary) -> bool:
 	var centre: float = found.distance + found.depth * 0.5
 	_into = found.into
+	_face_point = found.face
 	_origin = player.global_position + _into * clampf(centre - 1.35, -0.7, 0.6)
 	_length = maxf(2.9, centre + found.depth * 0.5 + 0.75 - (_origin - player.global_position).dot(_into))
 	var landing := _origin + _into * _length
@@ -184,6 +199,7 @@ func _start_climb(found: Dictionary) -> bool:
 	_into = found.into
 	_height = found.height
 	_clip = "ClimbUp_2m" if tall else "ClimbUp_1m"
+	_face_point = found.face
 	_origin = player.global_position + _into * (found.distance - (0.75 if tall else 0.7))
 	var end := _origin + _into * 1.68
 	end.y = found.top
@@ -325,6 +341,7 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			at.y = _from.y + sin(PI * u) * maxf(0.0, _height - 0.95)
 			player.global_position = at
 			_show("SafetyVault", u)
+			_grip_top(found_face(_height), smoothstep(0.1, 0.25, u) * (1.0 - smoothstep(0.55, 0.7, u)))
 			if u >= 1.0:
 				_finish(4.4)
 		"climb":
@@ -334,11 +351,13 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			at.y = _from.y + path.x / authored * _height
 			player.global_position = at
 			_show(_clip, u)
+			_grip_top(found_face(_height), smoothstep(0.1, 0.3, u) * (1.0 - smoothstep(0.55, 0.75, u)))
 			if u >= 1.0:
 				_finish(1.0)
 		"catch":
 			player.global_position = _from.lerp(_origin, smoothstep(0.0, 1.0, u)) + Vector3.UP * sin(PI * u) * 0.15
 			_show("Ledge_Grab", u)
+			_grip_ledge(smoothstep(0.35, 0.9, u))
 			if u >= 1.0:
 				move = "hang"
 				time = 0.0
@@ -348,6 +367,7 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			player.global_position = at
 			player.rotation.y = lerp_angle(player.rotation.y, atan2(-_into.x, -_into.z), minf(1.0, delta * 9.0))
 			_show("Lower", u)
+			_grip_ledge(smoothstep(0.3, 0.9, u))
 			if u >= 1.0:
 				move = "hang"
 				time = 0.0
@@ -361,6 +381,8 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			at.y = lerpf(_from.y, _top + 0.02, (path.x - base.x) / (2.0 - base.x))
 			player.global_position = at
 			_show("Pull_Up", u)
+			# The hands let go once the chest is over the lip.
+			_grip_ledge(1.0 - smoothstep(0.25, 0.55, u))
 			if u >= 1.0:
 				_finish(0.5)
 		"wall_run":
@@ -370,6 +392,7 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			var wall := _ray(chest, chest + _into * 1.0)
 			var clip := "WallRun_L_Loop" if _side < 0.0 else "WallRun_R_Loop"
 			player.visual.pose(clip, fmod(time, player.visual.clip_length(clip)))
+			player.visual.ik.run_wall(_into)
 			if jump:
 				var away := (-_into * 0.75 + _velocity.normalized()).normalized()
 				_leap(away * 6.0 + Vector3.UP * 5.2)
@@ -465,3 +488,4 @@ func _hang(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 	else:
 		_shimmy_phase = fmod(_shimmy_phase + delta, 0.8)
 		player.visual.pose("Shimmy_R" if shimmy > 0.0 else "Shimmy_L", _shimmy_phase)
+	_grip_ledge(1.0)

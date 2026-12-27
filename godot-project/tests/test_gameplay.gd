@@ -1027,3 +1027,49 @@ func test_ik() -> void:
 	enemy.visual.ragdoll.start([])
 	await frames(20)
 	check(enemy.visual.ik.feet == 0.0 and enemy.visual.ik.hand == 0.0, "physics takes over from IK")
+
+	# Hands on the real ledge, hanging and shimmying.
+	await load_game()
+	park_others(9)
+	await start_at(Vector3(-5, 0.05, 44.2))
+	await tap("jump")
+	await frames(90)
+	await check_grip("both palms rest on the lip of the ledge")
+	stick(0, Vector2(-1, 0))
+	await frames(75)
+	touch(0, Vector2.ZERO, false)
+	await frames(30)
+	await check_grip("and are still on it after shimmying")
+
+	enemy = await duel()
+	touch(7, pad.centre_of("block"), true)
+	await frames(30)
+	var head := await drawn(player, "Head")
+	var left_hand := await drawn(player, "LeftHandMiddle1")
+	var right_hand := await drawn(player, "RightHandMiddle1")
+	check(left_hand.distance_to(head) < 0.4 and right_hand.distance_to(head) < 0.4, "blocking holds the hands up before the face", "%.2f %.2f" % [left_hand.distance_to(head), right_hand.distance_to(head)])
+	touch(7, pad.centre_of("block"), false)
+
+	enemy = await duel()
+	enemy.health = 500
+	var closest := [9.0]
+	var skeleton: Skeleton3D = player.visual.skeleton
+	var read := func():
+		var target := enemy.visual.ik.bone_point("Head")
+		for bone: String in ["LeftHandMiddle1", "RightHandMiddle1"]:
+			closest[0] = minf(closest[0], bone_at(player, bone).distance_to(target))
+	skeleton.skeleton_updated.connect(read)
+	player.fighter._attack("cross", Vector3.ZERO)
+	await step_dummy(enemy, 40)
+	skeleton.skeleton_updated.disconnect(read)
+	check(closest[0] > 0.08 and closest[0] < 0.22, "a punch reaches the head and stops on it", "%.2f m from its centre" % closest[0])
+
+## Both palms against the top of the ledge the player hangs from.
+func check_grip(what: String) -> void:
+	var climbing := player.parkour
+	var face: Vector3 = climbing._origin + climbing._into * Parkour.HANG_REACH
+	var worst := 0.0
+	for bone: String in ["LeftHandMiddle1", "RightHandMiddle1"]:
+		var palm := await drawn(player, bone)
+		worst = maxf(worst, Vector2(palm.y - climbing._top, (palm - face).dot(climbing._into)).length())
+	check(climbing.hanging() and worst < 0.07, what, "%.3f m off" % worst)
