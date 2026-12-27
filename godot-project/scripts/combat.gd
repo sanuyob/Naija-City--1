@@ -151,11 +151,22 @@ func _enter(next: String, seconds: float, clip: String) -> void:
 
 # ------------------------------------------------------------------ actions
 
+## Opponents still in the world. A body is freed a while after death.
+func _present() -> Array:
+	for i in range(targets.size() - 1, -1, -1):
+		if not is_instance_valid(targets[i].body):
+			targets.remove_at(i)
+	if partner != null and not is_instance_valid(partner.body):
+		partner = null
+		if state in GRAPPLES:
+			_end()
+	return targets
+
 ## The nearest opponent worth turning towards.
 func nearest(reach: float, aim := Vector3.ZERO) -> Fighter:
 	var best: Fighter = null
 	var score := reach
-	for other: Fighter in targets:
+	for other: Fighter in _present():
 		if other.health_left.call() <= 0 or other.untouchable():
 			continue
 		var offset := other.body.global_position - body.global_position
@@ -273,7 +284,7 @@ func takedown(victim: Fighter, damage: int) -> void:
 
 ## The nearest floored opponent who can be mounted.
 func floored(reach := 1.9) -> Fighter:
-	for other: Fighter in targets:
+	for other: Fighter in _present():
 		if other.health_left.call() > 0 and other.state == "down" and other.time > 0.3 and other._rising < 0.3 \
 				and body.global_position.distance_to(other.body.global_position) < reach:
 			return other
@@ -687,7 +698,7 @@ func _strike() -> void:
 	_struck = true
 	if String(move.clip).begins_with("K_"):
 		_punt()
-	for other: Fighter in targets:
+	for other: Fighter in _present():
 		if other.health_left.call() <= 0:
 			continue
 		var offset := other.body.global_position - body.global_position

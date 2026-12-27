@@ -139,6 +139,8 @@ func enraged() -> bool:
 	return is_boss and health < maximum_health / 2
 
 func chest_position() -> Vector3:
+	if fighter != null and fighter.state in ["down", "mounted"]:
+		return visual.joint("Spine2")
 	return global_position + Vector3.UP * (0.8 if crouched else _height * 0.66)
 
 func _eye_position() -> Vector3:

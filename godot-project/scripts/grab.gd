@@ -86,7 +86,7 @@ func use() -> void:
 		if away < REACH[mode] and angle < best and _clear(item.global_position):
 			best = angle
 			prop = item
-	for other: RaiderAI in player.get_parent().enemies:
+	for other in player.get_parent().enemies:
 		if not is_instance_valid(other) or other.health <= 0 or disarmed.has(other):
 			continue
 		var angle := forward.angle_to(other.chest_position() - origin)
@@ -152,7 +152,7 @@ func _physics_process(delta: float) -> void:
 		held.angular_velocity *= 0.85
 	if _tug != null:
 		_pull(delta, hands)
-	for other: RaiderAI in player.get_parent().enemies:
+	for other in player.get_parent().enemies:
 		if not is_instance_valid(other):
 			continue
 		# A fallen raider drops the rifle.

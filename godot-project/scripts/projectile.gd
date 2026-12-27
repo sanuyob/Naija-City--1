@@ -25,8 +25,6 @@ var maximum_range := 140.0
 
 var _streak: Node3D
 var _age := 0.0
-## Raiders whose capsule this bullet crossed without touching them.
-var _passed: Array[RID] = []
 var _spent := false
 
 static var _materials: Dictionary = {}
@@ -90,24 +88,18 @@ func _physics_process(delta: float) -> void:
 	_age += delta
 	var from := global_position
 	var to := from + velocity * delta
-	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(from, to, mask)
-	var skip := _passed.duplicate()
+	# Raiders are not tested by their collision capsule but by the body as
+	# drawn, which may lie well outside it. The ENEMY bit says they can be hit.
+	var query := PhysicsRayQueryParameters3D.create(from, to, mask & ~ENEMY)
 	if is_instance_valid(shooter):
-		skip.append(shooter.get_rid())
-	query.exclude = skip
-	var hit := space.intersect_ray(query)
-	while not hit.is_empty() and hit.collider is RaiderAI:
-		var raider := hit.collider as RaiderAI
-		var part := _find_part(raider, hit.position)
+		query.exclude = [shooter.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if mask & ENEMY:
+		# Only as far as the wall, so cover still blocks.
+		var part := HitRegions.first(get_tree(), from, hit.get("position", to))
 		if not part.is_empty():
-			_wound(raider, part)
+			_wound(part.raider, part)
 			return
-		# Through the capsule and past the body: carry on to whatever is behind.
-		_passed.append(raider.get_rid())
-		skip.append(raider.get_rid())
-		query.exclude = skip
-		hit = space.intersect_ray(query)
 	if not hit.is_empty():
 		var body: Node = hit.collider
 		var alive_target := body.has_method("take_damage") and not body is UrbanCoupe
@@ -124,15 +116,6 @@ func _physics_process(delta: float) -> void:
 	_streak.scale.z = clampf(travelled / 3.2, 0.12, 1.0)
 	if travelled > maximum_range or _age > 4.0:
 		queue_free()
-
-## Follows the bullet's line through a raider's capsule, stopping at any wall.
-func _find_part(raider: RaiderAI, entry: Vector3) -> Dictionary:
-	var direction := velocity.normalized()
-	var part := HitRegions.test(raider.visual, entry - direction * 0.05, entry + direction * 1.3)
-	if part.is_empty():
-		return {}
-	var wall := PhysicsRayQueryParameters3D.create(entry - direction * 0.05, part.point, Projectile.WORLD | Projectile.CAR)
-	return part if get_world_3d().direct_space_state.intersect_ray(wall).is_empty() else {}
 
 func _wound(raider: RaiderAI, part: Dictionary) -> void:
 	var region: String = part.region

@@ -117,6 +117,26 @@ func _ready() -> void:
 		ragdoll.setup(skeleton, owner_body)
 	_blink = randf_range(1.0, 4.0)
 	skeleton.skeleton_updated.connect(_place_gun)
+	skeleton.skeleton_updated.connect(_note_joints)
+
+## Bone positions as last drawn (skeleton space). Outside this moment the
+## skeleton forgets what the ragdoll and IK did to it.
+var _joints: Dictionary = {}
+const JOINTS := ["Head", "HeadTop_End", "Neck", "Hips", "Spine2", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand",
+	"LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]
+var _joint_ids: Array[int] = []
+
+func _note_joints() -> void:
+	if _joint_ids.is_empty():
+		for bone_name: String in JOINTS:
+			_joint_ids.append(skeleton.find_bone(bone_name))
+	for i in JOINTS.size():
+		_joints[JOINTS[i]] = skeleton.get_bone_global_pose(_joint_ids[i]).origin
+
+## Where a joint is on screen, in the world.
+func joint(bone_name: String) -> Vector3:
+	var at: Vector3 = _joints[bone_name] if _joints.has(bone_name) else skeleton.get_bone_global_pose(skeleton.find_bone(bone_name)).origin
+	return skeleton.global_transform * at
 
 ## Model-space pose of a bone at one moment of a clip.
 func _pose_in(animation: Animation, bone: int, at: float) -> Transform3D:

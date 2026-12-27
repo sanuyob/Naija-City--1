@@ -516,18 +516,14 @@ func aim_point() -> Vector3:
 	var origin := camera.project_ray_origin(centre)
 	var direction := camera.project_ray_normal(centre)
 	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 140.0, Projectile.WORLD | Projectile.ENEMY | Projectile.CAR)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 140.0, Projectile.WORLD | Projectile.CAR)
 	query.exclude = [get_rid()]
 	var hit := space.intersect_ray(query)
-	var skip: Array[RID] = [get_rid()]
-	while not hit.is_empty() and hit.collider is RaiderAI:
-		var part := HitRegions.test((hit.collider as RaiderAI).visual, hit.position - direction * 0.05, hit.position + direction * 1.3)
-		if not part.is_empty():
-			return part.point
-		skip.append((hit.collider as RaiderAI).get_rid())
-		query.exclude = skip
-		hit = space.intersect_ray(query)
 	var point: Vector3 = hit.get("position", origin + direction * 90.0)
+	# A raider under the crosshair, wherever their body is, is what is aimed at.
+	var part := HitRegions.first(get_tree(), origin, point)
+	if not part.is_empty():
+		return part.point
 	var best_dot := cos(deg_to_rad(4.5))
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var enemy := node as RaiderAI

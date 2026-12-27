@@ -114,6 +114,8 @@ func _run() -> void:
 	await test_ik()
 	await test_martial()
 	await test_gunplay()
+	await test_floored_target()
+	await test_removed_body()
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -1034,6 +1036,58 @@ func key(code: Key, down: bool) -> void:
 	event.pressed = down
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
+
+## A raider's body is removed a while after death; nothing may still hold it.
+func test_removed_body() -> void:
+	print("\n== After a body is cleared away ==")
+	var enemy := await duel()
+	var second := dummy(1, Vector3(0.9, 0.05, 1.2))
+	enemy.take_damage(999, player.global_position)
+	enemy.free()
+	await frames(10)
+	check(player.fighter.nearest(4.5) == second.fighter and player.in_brawl(), "close combat still finds the next raider")
+	check(player.fighter.floored() == null and pad.groups.has("brawl"), "the combat buttons stay")
+
+func test_floored_target() -> void:
+	print("\n== Shooting a raider on the ground ==")
+	for bone: String in ["Head", "Spine2", "LeftLeg"]:
+		var hits: Array = []
+		var enemy := await range_setup(hits)
+		enemy.set_physics_process(true)
+		enemy.process_mode = Node.PROCESS_MODE_INHERIT
+		var standing_head := head_of(enemy)
+		# Face him so that he falls away, and flatten him for long enough.
+		enemy.fighter.knockdown(player.global_position, 160.0)
+		await frames(50)
+		var spot: Vector3 = enemy.visual.joint(bone)
+		if bone == "LeftLeg":
+			spot = enemy.visual.joint("LeftUpLeg").lerp(enemy.visual.joint("LeftLeg"), 0.6)
+		if bone == "Head":
+			# Where he is drawn, ragdoll and all.
+			spot = enemy.visual.joint("Head").lerp(enemy.visual.joint("HeadTop_End"), 0.5)
+		check(spot.y < 0.7 and enemy.fighter.state == "down", "he lies on the ground", "%s at %.2f m" % [bone, spot.y])
+		# Straight down on to it, past the upright capsule's reach.
+		var bullet := Projectile.fire(game, spot + Vector3(0, 2.5, 0.01), Vector3(0, -1, 0), 75.0, 34, Projectile.WORLD | Projectile.ENEMY, player, Color.WHITE)
+		bullet.head_damage = 68
+		bullet.wounded.connect(func(_t, region, amount, killed): hits.append([region, amount, killed]))
+		await frames(15)
+		var wanted := "head" if bone == "Head" else "body"
+		check(hits.size() == 1 and hits[0][0] == wanted, "a shot on the fallen %s counts" % {"Head": "head", "Spine2": "chest", "LeftLeg": "leg"}[bone], str(hits))
+		if bone == "Head":
+			var before := enemy.health
+			Projectile.fire(game, standing_head + Vector3(0, 0, 4), Vector3(0, 0, -1), 75.0, 34, Projectile.WORLD | Projectile.ENEMY, player, Color.WHITE)
+			await frames(15)
+			check(enemy.health == before, "the air where his head was is just air", "hp %d" % enemy.health)
+
+	var hits: Array = []
+	var enemy := await range_setup(hits)
+	enemy.process_mode = Node.PROCESS_MODE_INHERIT
+	enemy.set_physics_process(true)
+	enemy.fighter.knockdown(player.global_position, 160.0)
+	await frames(50)
+	await aim_at(enemy.visual.joint("Spine2"))
+	await shoot_once()
+	check(enemy.health < 100 and hits.size() == 1, "the FIRE button hits a fallen raider under the crosshair", "hp %d %s" % [enemy.health, str(hits)])
 
 func test_gunplay() -> void:
 	print("\n== Gunplay ==")
