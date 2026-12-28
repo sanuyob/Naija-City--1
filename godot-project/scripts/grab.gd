@@ -20,6 +20,8 @@ var _wait := 0
 func _ready() -> void:
 	add_to_group("grab")
 
+var _holding := 0.0
+
 func _process(_delta: float) -> void:
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as UrbanPlayer
@@ -43,11 +45,22 @@ func _process(_delta: float) -> void:
 			_controls._add(id, id.to_upper(), Vector2(-374, -358), 46, Color(0.1, 0.6, 0.7), "foot")
 		_controls.pressed.connect(_on_button)
 	var b := _controls.buttons
-	var spots := {"mode": Vector2(70, 240), "throw": Vector2(70, 355), "far": Vector2(185, 240), "near": Vector2(185, 355)}
+	var spots := {"throw": Vector2(70, 355), "far": Vector2(185, 240), "near": Vector2(185, 355)}
 	for id in spots:
 		b[id].from = spots[id] - _controls.size
 	b.grab.label = "DROP" if held != null or _tug != null else "GRAB"
-	b.mode.label = MODES[mode]
+	# SCOPE has the old HANDS spot: holding GRAB changes mode instead.
+	b.mode.group = "off"
+	if mode != 0 and held == null and _tug == null:
+		b.grab.label = MODES[mode]
+	if b.grab.down > 0 and held == null and _tug == null:
+		_holding += _delta
+		if _holding > 0.7:
+			_holding = -100.0
+			cycle()
+			hud.show_toast("GRAB: " + MODES[mode])
+	else:
+		_holding = 0.0
 	b.throw.label = "FREEZE" if mode == 2 else "THROW"
 	b.throw.group = "foot" if held != null else "off"
 	b.far.group = "foot" if held != null and mode == 2 else "off"
@@ -260,6 +273,7 @@ func _prop(size: Vector3, at: Vector3, mass: float, colour: Color, round_shape :
 	body.position = at
 	player.get_parent().add_child(body)
 	body.add_to_group("combat_props")
+	body.set_meta("surface", "metal" if round_shape and size.x > 0.5 else "wood")
 	props.append(body)
 	return body
 

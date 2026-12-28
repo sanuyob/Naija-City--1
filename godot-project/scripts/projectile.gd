@@ -10,7 +10,7 @@ const CAR := 8
 
 signal struck(target: Node, point: Vector3)
 ## A raider was really hurt. region is "head" or "body".
-signal wounded(target: Node, region: String, amount: int, killed: bool)
+signal wounded(target: Node, region: String, amount: int, killed: bool, point: Vector3)
 
 var velocity := Vector3.ZERO
 var damage := 25
@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 			(body as UrbanCoupe).apply_vehicle_damage(damage * 0.12)
 		elif alive_target:
 			body.call("take_damage", damage, source_position, hit.position)
-		_end_at(hit.position, hit.normal, alive_target)
+		_end_at(hit.position, hit.normal, alive_target, "metal" if body is UrbanCoupe else String(body.get_meta("surface", "concrete")))
 		struck.emit(body, hit.position)
 		return
 	global_position = to
@@ -124,9 +124,11 @@ func _wound(raider: RaiderAI, part: Dictionary) -> void:
 	_end_at(point, -velocity.normalized(), amount > 0)
 	struck.emit(raider, point)
 	if amount > 0:
-		wounded.emit(raider, region, amount, raider.health <= 0)
+		if region == "head" and raider.health > 0:
+			raider.head_snap(source_position)
+		wounded.emit(raider, region, amount, raider.health <= 0, point)
 
-func _end_at(point: Vector3, normal: Vector3, is_body: bool) -> void:
+func _end_at(point: Vector3, normal: Vector3, is_body: bool, surface := "") -> void:
 	_spent = true
-	Effects.impact(get_parent(), point, normal, is_body)
+	Effects.impact(get_parent(), point, normal, is_body, "" if is_body else surface)
 	queue_free()

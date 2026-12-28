@@ -561,8 +561,13 @@ func shoot() -> void:
 	_recoil = 1.0
 	_one_shot("shoot")
 
-func reload() -> void:
+## Plays the reload so that it ends as the rounds arrive.
+func reload(seconds := RELOAD_SECONDS) -> void:
+	_tree.set("parameters/reload_speed/scale", _player.get_animation("Rifle reload").length / seconds)
 	_one_shot("reload")
+
+func stop_reload() -> void:
+	_tree.set("parameters/reload/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
 func is_reload_animating() -> bool:
 	return bool(_tree.get("parameters/reload/active"))

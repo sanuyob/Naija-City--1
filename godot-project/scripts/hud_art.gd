@@ -51,7 +51,7 @@ func _process(delta: float) -> void:
 			controls.buttons[id].from = spots[id] - controls.size
 			controls.buttons[id].radius = 26.0 if id == "gfx" else 30.0
 	# Grab tools sit beside the mission box instead of under it.
-	var tools := {"mode": Vector2(340, 240), "throw": Vector2(340, 345), "far": Vector2(450, 240), "near": Vector2(450, 345)}
+	var tools := {"scope": Vector2(340, 240), "throw": Vector2(340, 345), "far": Vector2(450, 240), "near": Vector2(450, 345)}
 	for id in tools:
 		if controls.buttons.has(id):
 			controls.buttons[id].from = tools[id] - controls.size

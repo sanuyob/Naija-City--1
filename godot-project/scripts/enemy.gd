@@ -52,6 +52,8 @@ var crouched := false
 var tagged_time := 0.0
 ## Seconds left during which the health bar shows over this raider.
 var hurt_time := 0.0
+## Seconds before another body shot can make him flinch.
+var _flinch_wait := 0.0
 
 var _home := Vector3.ZERO
 var _destination := Vector3.ZERO
@@ -265,6 +267,7 @@ func _physics_process(delta: float) -> void:
 		return
 	tagged_time = maxf(0.0, tagged_time - delta)
 	hurt_time = maxf(0.0, hurt_time - delta)
+	_flinch_wait = maxf(0.0, _flinch_wait - delta)
 	_cooldown = maxf(0.0, _cooldown - delta)
 	_burst_gap = maxf(0.0, _burst_gap - delta)
 	_think -= delta
@@ -692,11 +695,21 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_poi
 	if health == 0:
 		_die(attacker_position, hit_point)
 		return taken
-	if not fighter.busy():
+	# A burst does not restart the flinch with every round.
+	if not fighter.busy() and _flinch_wait <= 0.0:
+		_flinch_wait = 0.45
 		visual.hit(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF)
 	alert_to(attacker_position if attacker_position != Vector3.ZERO else global_position)
 	_alert_allies()
 	return taken
+
+## A round to the head rocks him back, without flooring him.
+func head_snap(from: Vector3) -> void:
+	if fighter.busy():
+		return
+	var away := global_position - from
+	away.y = 0.0
+	visual.jolt(away.normalized() * 38.0)
 
 func _die(from := Vector3.ZERO, hit_point := Vector3.ZERO) -> void:
 	state = State.DEAD

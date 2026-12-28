@@ -5,7 +5,7 @@ signal health_changed(current: int, maximum: int)
 signal ammo_changed(current: int, reserve: int)
 signal weapon_fired
 ## A bullet of the operator's hurt a raider.
-signal hit_confirmed(region: String, amount: int, killed: bool)
+signal hit_confirmed(region: String, amount: int, killed: bool, target: Node3D, point: Vector3)
 ## The trigger was pulled on an empty magazine.
 signal dry_fired(has_reserve: bool)
 signal player_died
@@ -62,6 +62,11 @@ var camera: Camera3D
 var look_yaw := 0.0
 var look_pitch := -0.08
 var shots_fired := 0
+## Looking through the scope, and how much that slows the view turning.
+var scoped := false
+var look_scale := 1.0
+## Recoil still to be given back.
+var _recoil_debt := Vector2.ZERO
 
 ## This press has had its shot (single-shot weapons), or its dry click.
 var _press_used := false
@@ -160,12 +165,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		add_look(-event.relative.x * mouse_sensitivity, -event.relative.y * mouse_sensitivity * 0.75)
+		add_look(-event.relative.x * mouse_sensitivity * look_scale, -event.relative.y * mouse_sensitivity * 0.75 * look_scale)
 
 func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(0.0, _shot_timer - delta)
 	_fire_buffer = maxf(0.0, _fire_buffer - delta)
 	_aim_hold = maxf(0.0, _aim_hold - delta)
+	# The view settles back to where it was aimed.
+	var back := _recoil_debt * (1.0 - exp(-10.0 * delta))
+	_recoil_debt -= back
+	add_look(-back.x, -back.y)
 	if _reload_timer > 0.0:
 		_reload_timer -= delta
 		if _reload_timer <= 0.0:
@@ -486,6 +495,9 @@ func _check_landing() -> bool:
 func cancel_weapon() -> void:
 	_fire_buffer = 0.0
 	_aim_hold = 0.0
+	# A reload cut off gives no rounds, so its animation stops too.
+	if _reload_timer > 0.0:
+		visual.stop_reload()
 	_reload_timer = 0.0
 
 func set_body_height(height: float) -> void:
@@ -524,7 +536,7 @@ func aim_point() -> Vector3:
 	var part := HitRegions.first(get_tree(), origin, point)
 	if not part.is_empty():
 		return part.point
-	var best_dot := cos(deg_to_rad(4.5))
+	var best_dot := cos(deg_to_rad(4.5 * look_scale))
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var enemy := node as RaiderAI
 		if enemy == null or enemy.health <= 0:
@@ -565,19 +577,21 @@ func _fire_weapon(sighted: Vector3) -> void:
 	visual.shoot()
 	Effects.muzzle_flash(visual.muzzle, Color(1.0, 0.66, 0.22))
 	Effects.sound(get_parent(), "shot", muzzle, -4.0)
-	add_look(randf_range(-weapon.recoil_side, weapon.recoil_side), weapon.recoil_up)
+	var kick := Vector2(randf_range(-weapon.recoil_side, weapon.recoil_side), weapon.recoil_up) * (0.5 if scoped else 1.0)
+	_recoil_debt += kick
+	add_look(kick.x, kick.y)
 	ammo_changed.emit(ammo, reserve_ammo)
 	weapon_fired.emit()
 	get_tree().call_group("enemies", "hear_noise", global_position, 45.0)
 
-func _on_bullet_wounded(_target: Node, region: String, amount: int, killed: bool) -> void:
-	hit_confirmed.emit(region, amount, killed)
+func _on_bullet_wounded(target: Node, region: String, amount: int, killed: bool, point: Vector3) -> void:
+	hit_confirmed.emit(region, amount, killed, target as Node3D, point)
 
 func reload_weapon() -> void:
 	if not is_alive or is_driving or parkour.active() or _reload_timer > 0.0 or ammo >= weapon.magazine or reserve_ammo <= 0:
 		return
 	_reload_timer = weapon.reload_seconds
-	visual.reload()
+	visual.reload(weapon.reload_seconds)
 	Effects.sound(get_parent(), "click", global_position + Vector3.UP, 0.0)
 
 func is_reloading() -> bool:

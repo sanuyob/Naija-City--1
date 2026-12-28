@@ -116,6 +116,9 @@ func _run() -> void:
 	await test_gunplay()
 	await test_floored_target()
 	await test_removed_body()
+	await test_feedback()
+	await test_presentation()
+	await test_scope()
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -1015,7 +1018,7 @@ func range_setup(hits: Array) -> RaiderAI:
 	park_others(0)
 	player.global_position = Vector3(0, 0.1, 36)
 	var enemy := dummy(0, Vector3(0, 0.05, 28))
-	player.hit_confirmed.connect(func(region: String, amount: int, killed: bool): hits.append([region, amount, killed]))
+	player.hit_confirmed.connect(func(region: String, amount: int, killed: bool, _t: Node3D, _p: Vector3): hits.append([region, amount, killed]))
 	await frames(20)
 	return enemy
 
@@ -1069,7 +1072,7 @@ func test_floored_target() -> void:
 		# Straight down on to it, past the upright capsule's reach.
 		var bullet := Projectile.fire(game, spot + Vector3(0, 2.5, 0.01), Vector3(0, -1, 0), 75.0, 34, Projectile.WORLD | Projectile.ENEMY, player, Color.WHITE)
 		bullet.head_damage = 68
-		bullet.wounded.connect(func(_t, region, amount, killed): hits.append([region, amount, killed]))
+		bullet.wounded.connect(func(_t, region, amount, killed, _p): hits.append([region, amount, killed]))
 		await frames(15)
 		var wanted := "head" if bone == "Head" else "body"
 		check(hits.size() == 1 and hits[0][0] == wanted, "a shot on the fallen %s counts" % {"Head": "head", "Spine2": "chest", "LeftLeg": "leg"}[bone], str(hits))
@@ -1511,3 +1514,157 @@ func check_grip(what: String) -> void:
 		var palm := await drawn(player, bone)
 		worst = maxf(worst, Vector2(palm.y - climbing._top, (palm - face).dot(climbing._into)).length())
 	check(climbing.hanging() and worst < 0.07, what, "%.3f m off" % worst)
+
+func test_feedback() -> void:
+	print("\n== Hit feedback ==")
+	var hits: Array = []
+	var enemy := await range_setup(hits)
+	var screen: CombatFeedback = hud.feedback
+	check(screen.bar_position(enemy) == null and screen.numbers.is_empty() and screen.mark_left == 0.0, "nothing shows before a shot lands")
+	await aim_at(enemy.global_position + Vector3(1.6, 1.2, 0))
+	await shoot_once()
+	check(screen.numbers.is_empty() and screen.mark_left == 0.0 and screen.bar_position(enemy) == null, "a miss shows no marker, number or bar")
+
+	await aim_at(bone_spot(enemy, "Spine1"))
+	await physics_frame
+	await tap("fire")
+	for i in 20:
+		if not screen.numbers.is_empty():
+			break
+		await frames(1)
+	check(screen.numbers.size() == 1 and screen.numbers[0].amount == 34 and not screen.numbers[0].head, "the number is the damage actually applied", str(screen.numbers.size()))
+	check(screen.mark_left > 0.0 and screen.mark_length == CombatFeedback.MARK_SECONDS and not screen.mark_kill, "a body hit flashes the marker")
+	check(screen.bar_position(enemy) != null and enemy.health == 66, "the bar is up with the new HP")
+	await frames(10)
+	check(screen.mark_left == 0.0, "the marker is gone within a fifth of a second")
+	var sight := player.look_yaw
+	player.look_yaw += PI
+	await frames(3)
+	check(screen.bar_position(enemy) == null, "the bar hides when he is out of view")
+	player.look_yaw = sight
+	await frames(3)
+	block(Vector3(0, 1.5, 32), Vector3(8, 4, 0.4))
+	await frames(3)
+	check(screen.bar_position(enemy) == null, "and when cover is in the way")
+	screen.numbers.clear()
+	await shoot_once()
+	check(screen.numbers.is_empty() and screen.mark_left == 0.0 and enemy.health == 66, "a blocked shot shows nothing", "hp %d" % enemy.health)
+	enemy.set_physics_process(true)
+	await frames(240)
+	check(enemy.hurt_time == 0.0, "the bar is dropped after a few quiet seconds")
+
+	enemy = await range_setup([])
+	screen = hud.feedback
+	await aim_at(head_of(enemy))
+	await physics_frame
+	await tap("fire")
+	await frames(6)
+	check(screen.numbers.size() == 1 and screen.numbers[0].head and screen.numbers[0].amount == 68, "a head hit is marked out")
+
+	enemy = await range_setup([])
+	screen = hud.feedback
+	var kill_seen := false
+	var widest := 0
+	await aim_at(bone_spot(enemy, "Spine1"))
+	touch(0, pad.centre_of("fire"), true)
+	for i in 90:
+		await frames(1)
+		widest = maxi(widest, screen.numbers.size())
+		kill_seen = kill_seen or (screen.mark_kill and screen.mark_left > 0.0)
+	touch(0, pad.centre_of("fire"), false)
+	check(kill_seen, "the killing shot has its own marker")
+	check(widest == 1, "rapid fire on one raider adds into one number", "%d on screen" % widest)
+	check(screen.bar_position(enemy) == null, "a dead raider has no bar")
+	for i in 20:
+		screen.confirm("body", 5, false, Node3D.new(), Vector3.ZERO)
+	check(screen.numbers.size() <= CombatFeedback.NUMBER_LIMIT, "numbers on screen are capped", "%d" % screen.numbers.size())
+	for entry in screen.numbers:
+		entry.target.free()
+	screen.numbers.clear()
+
+func test_presentation() -> void:
+	print("\n== Recoil, reload, impacts and reactions ==")
+	var enemy := await range_setup([])
+	await aim_at(enemy.global_position + Vector3(3.0, 2.0, 0))
+	var pitch := player.look_pitch
+	await physics_frame
+	await tap("fire")
+	check(player.visual._tree.get("parameters/shoot/active") == true, "the firing clip plays with the shot")
+	var kicked := player.look_pitch - pitch
+	await frames(60)
+	check(kicked > 0.002 and absf(player.look_pitch - pitch) < 0.0015, "the view kicks and settles back", "%.4f then %.4f" % [kicked, player.look_pitch - pitch])
+
+	player.ammo = 5
+	await tap("reload")
+	await frames(5)
+	check(player.visual.is_reload_animating(), "the reload clip plays")
+	var length: float = player.visual._player.get_animation("Rifle reload").length
+	check(absf(float(player.visual._tree.get("parameters/reload_speed/scale")) - length / player.weapon.reload_seconds) < 0.001, "it is paced to the weapon's reload time")
+	var waited := 0
+	while player.is_reloading() and waited < 200:
+		await frames(1)
+		waited += 1
+	check(player.ammo == 30, "rounds arrive as the reload ends", "%d frames later" % waited)
+	await frames(20)
+	check(not player.visual.is_reload_animating(), "and the clip is finished")
+	player.ammo = 5
+	await tap("reload")
+	await frames(10)
+	player.cancel_weapon()
+	await frames(20)
+	check(player.ammo == 5 and not player.visual.is_reload_animating() and not player.is_reloading(), "a cut-off reload stops the clip and gives no rounds")
+
+	var found := {}
+	for body in game.find_children("*", "StaticBody3D", true, false):
+		if body.has_meta("surface"):
+			found[body.get_meta("surface")] = true
+	check(found.has("concrete") and found.has("metal"), "walls know what they are made of", str(found.keys()))
+	var before := Effects._marks.size()
+	Projectile.fire(game, Vector3(0, 3, 30), Vector3(0, -1, 0), 75.0, 34, Projectile.WORLD, player, Color.WHITE)
+	await frames(10)
+	check(Effects._marks.size() > before, "a round leaves a mark where it lands")
+	for i in 60:
+		Effects.impact(game, Vector3(0, 0.1, 30), Vector3.UP, false, "metal")
+	check(Effects._bursts["metal"].size() == Effects.BURSTS and Effects._marks.size() == Effects.MARKS, "impact effects are reused, not piled up")
+
+	enemy = await range_setup([])
+	enemy.process_mode = Node.PROCESS_MODE_INHERIT
+	enemy.set_physics_process(true)
+	enemy.take_damage(10, player.global_position)
+	await frames(2)
+	check(enemy.visual._tree.get("parameters/hit/active") == true, "a hit raider flinches")
+	var first: float = enemy._flinch_wait
+	await frames(8)
+	enemy.take_damage(10, player.global_position)
+	check(enemy._flinch_wait < first, "the next round in a burst does not restart it")
+
+func test_scope() -> void:
+	print("\n== Scope ==")
+	var enemy := await range_setup([])
+	await frames(10)
+	check(pad.is_shown("scope") and not pad.is_shown("mode"), "SCOPE stands where HANDS was")
+	var fov := player.camera.fov
+	await tap("scope")
+	await frames(30)
+	check(player.scoped and player.camera.fov < 30.0 and player.camera.fov < fov, "SCOPE zooms in", "%.0f -> %.0f" % [fov, player.camera.fov])
+	check(player.look_scale < 0.5, "looking is slower through the scope")
+	check(not pad.is_shown("aim") and not pad.is_shown("view") and pad.is_shown("fire"), "nothing but the trigger side sits over the view")
+	await aim_at(head_of(enemy))
+	await shoot_once()
+	check(enemy.health == 32, "the scope is true to the crosshair", "hp %d" % enemy.health)
+	player.ammo = 5
+	await tap("reload")
+	await frames(10)
+	check(not player.scoped, "it is lowered to reload")
+	await frames(110)
+	check(player.scoped, "and raised again after")
+	await tap("scope")
+	await frames(30)
+	check(not player.scoped and player.camera.fov > 50.0 and player.look_scale == 1.0, "SCOPE again puts it away", "%.0f" % player.camera.fov)
+
+	var grab := get_first_node_in_group("grab")
+	touch(7, pad.centre_of("grab"), true)
+	await frames(60)
+	touch(7, pad.centre_of("grab"), false)
+	await frames(2)
+	check(grab.mode == 1 and pad.buttons.grab.label == "GRAVITY", "holding GRAB changes the mode HANDS used to", "%d" % grab.mode)

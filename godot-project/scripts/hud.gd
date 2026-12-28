@@ -148,7 +148,7 @@ func _on_looked(relative: Vector2) -> void:
 	if drone.deployed:
 		drone.add_look(-relative.x * 0.0042, -relative.y * 0.0032)
 	else:
-		player.add_look(-relative.x * 0.0045, -relative.y * 0.0032)
+		player.add_look(-relative.x * 0.0045 * player.look_scale, -relative.y * 0.0032 * player.look_scale)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("drone"):
@@ -160,13 +160,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _victory and event.is_action_pressed("ui_accept"):
 		get_tree().reload_current_scene()
 
-func show_hit_marker(region := "body", amount := 0, killed := false) -> void:
-	_hit_time = 0.6 if killed or region == "head" else 0.25
+## The last confirmed hit, and the layer that draws it.
+var feedback: CombatFeedback
+
+func show_hit_marker(region: String, amount: int, killed: bool, target: Node3D, point: Vector3) -> void:
+	_hit_time = CombatFeedback.KILL_MARK_SECONDS if killed else CombatFeedback.MARK_SECONDS
 	hit_region = region
 	hit_killed = killed
 	hit_amount = amount
-	var head := region == "head"
-	Effects.sound(player.get_parent(), "ping" if head or killed else "hit", player.camera.global_position, -8.0 if head or killed else -10.0)
+	if feedback != null:
+		feedback.confirm(region, amount, killed, target, point)
 
 func show_dry_fire(has_reserve: bool) -> void:
 	show_toast("MAGAZINE EMPTY - RELOADING" if has_reserve else "OUT OF AMMO", 1.3)

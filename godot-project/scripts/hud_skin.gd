@@ -14,7 +14,7 @@ const LAYOUT := {
 	"melee": [Vector2(-252, -250), 58, ORANGE], "slide": [Vector2(-410, -222), 56, CYAN],
 	"drone": [Vector2(-70, -446), 52, PURPLE], "map": [Vector2(-200, -404), 52, CYAN],
 	"grab": [Vector2(-374, -358), 52, CYAN], "aim": [Vector2(-526, -330), 50, RED],
-	"view": [Vector2(-520, -460), 40, BLUE], "block": [Vector2(-566, -190), 52, BLUE],
+	"view": [Vector2(-520, -460), 40, BLUE], "scope": [Vector2(-940, -480), 50, CYAN], "block": [Vector2(-566, -190), 52, BLUE],
 	"car": [Vector2(-590, -74), 50, CYAN], "kick": [Vector2(-378, -474), 56, ORANGE],
 	"clinch": [Vector2(-684, -188), 52, PURPLE], "style": [Vector2(-816, -70), 40, BLUE],
 	"disarm": [Vector2(-282, -548), 48, RED], "gfx": [Vector2(-330, -668), 28, BLUE],
@@ -54,6 +54,14 @@ func _process(delta: float) -> void:
 		skin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		skin.draw.connect(_draw)
 		hud.add_child(skin)
+		var scope := preload("res://scripts/scope_overlay.gd").new()
+		scope.player = hud.player
+		hud.add_child(scope)
+		hud.move_child(scope, 0)
+		var feedback := CombatFeedback.new()
+		feedback.hud = hud
+		hud.add_child(feedback)
+		hud.feedback = feedback
 	hud._canvas.visible = false
 	var controls := hud.controls
 	controls.self_modulate.a = 0.0
@@ -107,6 +115,8 @@ func _icon(id: String, c: Vector2, s: float) -> void:
 		"reload": [[0.45, -0.2, 0.15, -0.5, -0.3, -0.4, -0.5, 0.0, -0.3, 0.4, 0.15, 0.5, 0.45, 0.2], [0.5, -0.55, 0.45, -0.2, 0.1, -0.2]],
 		"melee": [[-0.5, -0.2, -0.25, -0.45, 0.45, -0.45, 0.5, 0.25, 0.2, 0.5, -0.35, 0.4, -0.5, -0.2], [-0.5, 0.0, 0.5, 0.0]],
 		"drone": [[-0.6, -0.4, -0.2, -0.4], [0.2, -0.4, 0.6, -0.4], [-0.4, -0.4, -0.15, 0.05, 0.15, 0.05, 0.4, -0.4], [-0.2, 0.05, 0.0, 0.4, 0.2, 0.05]],
+		"scope": [[0.0, -0.75, 0.0, -0.25], [0.0, 0.25, 0.0, 0.75], [-0.75, 0.0, -0.25, 0.0], [0.25, 0.0, 0.75, 0.0],
+			[0.5, 0.0, 0.35, -0.35, 0.0, -0.5, -0.35, -0.35, -0.5, 0.0, -0.35, 0.35, 0.0, 0.5, 0.35, 0.35, 0.5, 0.0]],
 		"map": [[0.0, 0.55, -0.4, -0.1, -0.3, -0.45, 0.0, -0.55, 0.3, -0.45, 0.4, -0.1, 0.0, 0.55]],
 	}
 	for line in lines.get(id, []):
@@ -150,7 +160,7 @@ func _draw() -> void:
 			if _button_art(id, at, radius, maxf(down, 0.6 if button.lit else 0.0)):
 				continue
 			_ring(at, radius, colour, maxf(down, 0.6 if button.lit else 0.0))
-			var iconic: bool = id in ["fire", "jump", "sprint", "slide", "reload", "melee", "drone", "map"]
+			var iconic: bool = id in ["fire", "jump", "sprint", "slide", "reload", "melee", "drone", "map", "scope"]
 			if iconic:
 				_icon(id, at - Vector2(0, radius * 0.16), radius * 0.6)
 			var label: String = button.label.replace("\n", " ")
@@ -186,40 +196,12 @@ func _draw() -> void:
 	if not player.is_alive:
 		_text(Vector2(0, centre.y), "OPERATOR DOWN", 46, RED, screen.x)
 		return
+	if player.scoped:
+		return
 	var gap := 9.0 + Vector2(player.velocity.x, player.velocity.z).length() * 1.4 + (6.0 if player.fire_down else 0.0)
 	for axis in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
 		skin.draw_line(centre + axis * gap, centre + axis * (gap + 11.0), Color.WHITE, 2.5)
 	skin.draw_circle(centre, 2.0, Color.WHITE)
-	if hud._hit_time > 0.0:
-		var head := hud.hit_region == "head"
-		var mark := ORANGE if head else Color.WHITE
-		if hud.hit_killed:
-			mark = RED
-		var reach := 30.0 if head or hud.hit_killed else 22.0
-		for axis in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			skin.draw_line(centre + axis * 9.0, centre + axis * reach, mark, 6.0 if head else 4.0)
-		var words := "HEADSHOT " if head else ""
-		if hud.hit_killed:
-			words += "DOWN "
-		if hud.hit_amount > 0:
-			_text(centre + Vector2(26, -22), "%s-%d" % [words, hud.hit_amount], 22 if head else 18, mark)
-	_enemy_bars()
-
-## A bar over each raider recently hurt, read straight from its health.
-func _enemy_bars() -> void:
-	var camera := hud.player.camera
-	for enemy in hud.enemies:
-		if not is_instance_valid(enemy) or enemy.is_boss or enemy.health <= 0 or enemy.hurt_time <= 0.0:
-			continue
-		var above: Vector3 = enemy.global_position + Vector3.UP * 2.1
-		if camera.is_position_behind(above):
-			continue
-		var at := camera.unproject_position(above)
-		var sight := PhysicsRayQueryParameters3D.create(camera.global_position, enemy.chest_position(), Projectile.WORLD)
-		if not camera.get_world_3d().direct_space_state.intersect_ray(sight).is_empty():
-			continue
-		skin.draw_rect(Rect2(at - Vector2(33, 4), Vector2(66, 8)), Color(0, 0, 0, 0.65))
-		skin.draw_rect(Rect2(at - Vector2(32, 3), Vector2(64.0 * enemy.health / enemy.maximum_health, 6)), RED)
 
 func _compass(x: float, yaw: float) -> void:
 	_panel(Rect2(x - 180, 14, 360, 34))

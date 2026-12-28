@@ -7,10 +7,15 @@ const TPP_ARM := 2.3
 const TPP_SIDE := 0.55
 const TPP_FOV := 68.0
 const FPP_FOV := 80.0
+const SCOPE_FOV := 24.0
+const SCOPE_LOOK := 0.35
 const HIP := Vector3(0.17, -0.17, -0.34)
 const SIGHTS := Vector3(0.0, -0.092, -0.28)
 
 var first_person := false
+## Toggled by SCOPE; the view goes through it only while that makes sense.
+var scope_wanted := false
+var _punch := 0.0
 var aiming := false
 
 var player: UrbanPlayer
@@ -34,6 +39,7 @@ func _attach() -> void:
 		player = null
 		return
 	aiming = false
+	scope_wanted = false
 	_controls = null
 	_foot_y = player.global_position.y
 	_build_gun()
@@ -46,7 +52,21 @@ func _process(delta: float) -> void:
 			return
 	_add_buttons()
 	var on_foot := player.is_alive and not player.is_driving
-	var fpp := first_person and on_foot
+	var sprinting := player.sprint_toggle and Vector2(player.velocity.x, player.velocity.z).length() > 5.0
+	if not on_foot or not player.controls_enabled or player.parkour.active() or player.fighter.busy() or sprinting:
+		scope_wanted = false
+	if Input.is_action_just_pressed("scope") and on_foot and player.controls_enabled:
+		scope_wanted = not scope_wanted
+	# Lowered while reloading, and back up after.
+	player.scoped = scope_wanted and not player.is_reloading()
+	player.look_scale = SCOPE_LOOK if player.scoped else 1.0
+	if _controls != null:
+		_controls.buttons.scope.lit = scope_wanted
+		# Nothing sits over the sight picture.
+		for id in ["aim", "view"]:
+			_controls.buttons[id].group = "off" if player.scoped else "foot"
+	_punch = move_toward(_punch, 0.0, delta * 9.0)
+	var fpp := (first_person or player.scoped) and on_foot
 	var want_ads := on_foot and player.controls_enabled and not player.is_reloading() and (aiming or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 	_ads = move_toward(_ads, 1.0 if want_ads else 0.0, delta * 8.0)
 
@@ -68,7 +88,8 @@ func _process(delta: float) -> void:
 		player.camera.h_offset = shake.x * 0.3
 		player.camera.v_offset = shake.y * 0.3
 		player.camera.near = 0.03
-		player.camera.fov = lerpf(FPP_FOV, 55.0, _ads)
+		player.camera.fov = SCOPE_FOV if player.scoped else lerpf(FPP_FOV, 55.0, _ads)
+		player.camera.fov -= _punch * (0.35 if player.scoped else 0.9)
 		if not player.parkour.active() and not player.fighter.busy():
 			player.rotation.y = player.look_yaw
 	else:
@@ -84,10 +105,10 @@ func _process(delta: float) -> void:
 			player.camera.h_offset = TPP_SIDE + shake.x
 			player.camera.v_offset = 0.12 + shake.y
 			player.camera.near = 0.08
-			player.camera.fov = lerpf(TPP_FOV, 50.0, _ads)
+			player.camera.fov = lerpf(TPP_FOV, 50.0, _ads) - _punch * 0.9
 	if not player.is_driving:
 		player.visual.visible = not fpp
-	gun.visible = fpp and not player.parkour.active() and not player.fighter.busy()
+	gun.visible = fpp and not player.scoped and not player.parkour.active() and not player.fighter.busy()
 	_move_gun(delta)
 
 func _move_gun(delta: float) -> void:
@@ -106,7 +127,8 @@ func _move_gun(delta: float) -> void:
 
 func _on_fired() -> void:
 	_kick = 0.045
-	if first_person:
+	_punch = 1.0
+	if first_person and not player.scoped:
 		Effects.muzzle_flash(muzzle, Color(1.0, 0.66, 0.22))
 
 func _part(size: Vector3, at: Vector3, colour: Color) -> void:
@@ -155,8 +177,11 @@ func _add_buttons() -> void:
 	_controls = hud.controls
 	_controls._add("view", "VIEW", Vector2(-72, -510), 36, Color(0.20, 0.26, 0.30), "foot")
 	_controls._add("aim", "AIM", Vector2(-290, -500), 44, Color(0.20, 0.26, 0.30), "foot")
+	_controls._add("scope", "SCOPE", Vector2(-940, -480), 50, Color(0.08, 0.45, 0.55), "foot")
 	_controls.pressed.connect(func(id: String):
-		if id == "view":
+		if id == "scope":
+			scope_wanted = not scope_wanted
+		elif id == "view":
 			toggle_view()
 		elif id == "aim":
 			aiming = not aiming

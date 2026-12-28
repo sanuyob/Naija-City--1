@@ -84,6 +84,7 @@ func _setup_input() -> void:
 	_add_key("block", KEY_V)
 	_add_key("dodge", KEY_C)
 	_add_key("fire", KEY_ENTER)
+	_add_key("scope", KEY_O)
 	_add_key("kick", KEY_J)
 	_add_key("clinch", KEY_K)
 	_add_key("style", KEY_L)
@@ -229,7 +230,18 @@ func _static_box(parent: Node3D, object_name: String, pos: Vector3, dimensions: 
 	collision.shape = shape
 	body.add_child(collision)
 	_box_mesh(body, object_name + "_Mesh", Vector3.ZERO, dimensions, material)
+	body.set_meta("surface", _surface_of(material))
 	return body
+
+## What a bullet throws off a wall of this material.
+func _surface_of(material: Material) -> String:
+	for key: String in _materials:
+		if _materials[key] == material:
+			if "metal" in key or "zinc" in key or "steel" in key or key == "glass":
+				return "metal"
+			if key in ["wood", "brick"]:
+				return key
+	return "concrete"
 
 func _cylinder(parent: Node3D, mesh_name: String, pos: Vector3, radius: float, height: float, material: Material, top_radius: float = -1.0) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()

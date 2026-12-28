@@ -23,7 +23,7 @@ func _process(delta: float) -> void:
 	_drag = _drag * exp(-8.0 * delta) + moved
 	_skip_time -= delta
 	_hold = 0.5 if player.fire_down else _hold - delta
-	if _hold <= 0.0 or not player.controls_enabled or not player.is_alive or player.is_driving:
+	if _hold <= 0.0 or not player.controls_enabled or not player.is_alive or player.is_driving or player.scoped:
 		target = null
 	else:
 		if target != null and (not is_instance_valid(target) or not _visible(target)):
