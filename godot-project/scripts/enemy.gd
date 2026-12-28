@@ -21,7 +21,7 @@ const BULLET_SPEED := 48.0
 ## grab: chance to stuff a clinch. escape: how fast a hold is broken, per second.
 const STYLES := {
 	"boxer":    {"art": "boxing", "combos": [["jab", "cross"], ["jab", "cross", "hook"], ["jab"]], "block": 0.42, "dodge": 0.2, "parry": 0.0, "pause": 1.3, "grab": 0.15, "escape": 0.25},
-	"striker":  {"art": "muaythai", "combos": [["knee"], ["low_kick", "cross"], ["jab", "round_kick"], ["front_kick"]], "block": 0.28, "dodge": 0.12, "parry": 0.0, "pause": 1.5, "grab": 0.2, "escape": 0.25},
+	"striker":  {"art": "karate", "combos": [["side_kick"], ["front_kick", "cross"], ["jab", "round_kick"], ["front_kick"]], "block": 0.28, "dodge": 0.12, "parry": 0.0, "pause": 1.5, "grab": 0.2, "escape": 0.25},
 	"brawler":  {"art": "boxing", "combos": [["hook"], ["cross", "cross"], ["hook", "front_kick"]], "block": 0.18, "dodge": 0.08, "parry": 0.0, "pause": 1.6, "grab": 0.05, "escape": 0.2},
 	"warlord":  {"art": "boxing", "combos": [["jab", "cross", "uppercut"]], "block": 0.55, "dodge": 0.22, "parry": 0.3, "pause": 0.8, "grab": 0.6, "escape": 0.65},
 }
@@ -30,7 +30,6 @@ const BOSS_ARTS := {
 	"boxing": [["jab", "cross", "hook", "uppercut"], ["jab", "jab", "cross"], ["cross", "hook"]],
 	"karate": [["jab", "cross", "front_kick"], ["front_kick", "side_kick"], ["cross", "round_kick", "side_kick"]],
 	"taekwondo": [["round_kick", "spin_kick"], ["front_kick", "axe_kick"], ["jab", "round_kick", "axe_kick"]],
-	"muaythai": [["low_kick", "elbow", "knee"], ["jab", "low_kick", "round_kick"], ["teep", "round_kick"], ["elbow", "elbow", "knee"]],
 }
 
 ## Only one raider presses the attack at a time; the rest circle.

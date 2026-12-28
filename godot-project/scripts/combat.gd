@@ -11,35 +11,27 @@ const MOVES := {
 	"jab":      {"clip": "Punch_Jab", "from": 0.08, "to": 0.55, "time": 0.36, "hit": 0.36, "reach": 1.9, "damage": 8, "guard": 12, "react": "light", "lunge": 2.0},
 	"cross":    {"clip": "Punch_Cross", "from": 0.12, "to": 0.65, "time": 0.44, "hit": 0.43, "reach": 1.95, "damage": 11, "guard": 18, "react": "light", "lunge": 2.2},
 	"hook":     {"clip": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.46, "hit": 0.58, "reach": 1.9, "damage": 15, "guard": 24, "react": "heavy", "lunge": 2.2},
-	"knee":     {"clip": "Melee_Knee", "from": 0.1, "to": 0.8, "time": 0.64, "hit": 0.6, "reach": 1.7, "damage": 18, "guard": 55, "react": "heavy", "lunge": 2.6},
 	"uppercut": {"clip": "Melee_Uppercut", "from": 0.1, "to": 0.95, "time": 0.72, "hit": 0.62, "reach": 1.9, "damage": 24, "guard": 40, "react": "down", "lunge": 2.2},
 	# stop: how close the lunge carries the body. push: metres of knockback.
-	"elbow":       {"clip": "E_Elbow", "from": 0.0, "to": 0.5, "time": 0.5, "hit": 0.5, "reach": 1.75, "damage": 14, "guard": 26, "react": "heavy", "lunge": 2.6, "stop": 0.8},
 	"front_kick":  {"clip": "K_Front", "from": 0.0, "to": 0.6, "time": 0.6, "hit": 0.5, "reach": 2.1, "damage": 13, "guard": 22, "react": "light", "lunge": 2.2, "stop": 1.25},
 	"side_kick":   {"clip": "K_Side", "from": 0.0, "to": 0.72, "time": 0.72, "hit": 0.52, "reach": 2.2, "damage": 20, "guard": 40, "react": "heavy", "lunge": 2.4, "stop": 1.3, "push": 1.6},
 	"round_kick":  {"clip": "K_Round", "from": 0.0, "to": 0.68, "time": 0.68, "hit": 0.52, "reach": 2.15, "damage": 17, "guard": 32, "react": "heavy", "lunge": 2.4, "stop": 1.25},
-	"low_kick":    {"clip": "K_Low", "from": 0.0, "to": 0.58, "time": 0.58, "hit": 0.52, "reach": 2.0, "damage": 10, "guard": 20, "react": "light", "lunge": 2.4, "stop": 1.15, "slow": 3.0},
-	"teep":        {"clip": "K_Teep", "from": 0.0, "to": 0.6, "time": 0.6, "hit": 0.52, "reach": 2.25, "damage": 12, "guard": 30, "react": "heavy", "lunge": 2.0, "stop": 1.35, "push": 2.2},
 	"axe_kick":    {"clip": "K_Axe", "from": 0.0, "to": 0.82, "time": 0.82, "hit": 0.55, "reach": 1.95, "damage": 28, "guard": 60, "react": "down", "lunge": 2.2, "stop": 1.15},
 	"spin_kick":   {"clip": "K_Spin", "from": 0.0, "to": 0.9, "time": 0.9, "hit": 0.52, "reach": 2.3, "damage": 30, "guard": 55, "react": "down", "lunge": 2.2, "stop": 1.35, "push": 2.0},
 	"flying_kick": {"clip": "K_Fly", "from": 0.0, "to": 0.85, "time": 0.85, "hit": 0.52, "reach": 2.2, "damage": 26, "guard": 50, "react": "down", "lunge": 6.5, "stop": 1.2, "push": 1.5},
-	"flying_knee": {"clip": "K_FlyKnee", "from": 0.0, "to": 0.8, "time": 0.8, "hit": 0.5, "reach": 1.8, "damage": 24, "guard": 70, "react": "down", "lunge": 6.5, "stop": 0.9},
 }
 ## light: the MELEE tap chain. heavy: MELEE held, by what came before. kick: the
 ## KICK tap chain. power: KICK held. flying: KICK while sprinting at someone.
 const STYLES := {
 	"boxing": {"name": "BOXING", "light": ["jab", "cross", "hook"],
-		"heavy": {"": "knee", "jab": "uppercut", "cross": "uppercut", "hook": "uppercut"},
-		"kick": ["front_kick"], "power": "knee", "flying": "flying_knee"},
+		"heavy": {"": "hook", "jab": "uppercut", "cross": "uppercut", "hook": "uppercut"},
+		"kick": ["front_kick"], "power": "front_kick", "flying": "flying_kick"},
 	"karate": {"name": "KARATE", "light": ["jab", "cross", "front_kick"],
 		"heavy": {"": "side_kick", "jab": "round_kick", "cross": "round_kick", "front_kick": "side_kick"},
 		"kick": ["front_kick", "round_kick"], "power": "side_kick", "flying": "flying_kick"},
 	"taekwondo": {"name": "TAEKWONDO", "light": ["jab", "front_kick", "round_kick"],
 		"heavy": {"": "axe_kick", "jab": "axe_kick", "front_kick": "spin_kick", "round_kick": "spin_kick"},
 		"kick": ["round_kick", "axe_kick"], "power": "spin_kick", "flying": "flying_kick"},
-	"muaythai": {"name": "MUAY THAI", "light": ["jab", "cross", "elbow"],
-		"heavy": {"": "knee", "jab": "elbow", "cross": "knee", "elbow": "knee"},
-		"kick": ["low_kick", "round_kick"], "power": "teep", "flying": "flying_knee"},
 }
 const CLINCH_SECONDS := 3.2
 const MOUNT_SECONDS := 3.6
@@ -273,9 +265,9 @@ func dodge(direction: Vector3) -> bool:
 func takedown(victim: Fighter, damage: int) -> void:
 	face(victim.body.global_position)
 	_direction = forward()
-	move = MOVES["knee"]
+	move = MOVES["uppercut"]
 	move_name = "takedown"
-	_enter("takedown", 0.85, "Melee_Knee")
+	_enter("takedown", 0.85, "Melee_Uppercut")
 	victim._down(_direction, 2.2)
 	victim.hurt.call(damage, body.global_position)
 	landed.emit(victim, move, "takedown")
@@ -358,13 +350,13 @@ func release() -> void:
 	elif state in GRAPPLES:
 		_end()
 
-## A knee in the clinch, a fist from the mount.
+## A short punch from the grip, a heavier one from the mount.
 func grapple_strike(heavy_blow := false) -> bool:
 	if not (state == "clinch" or state == "mount") or _sub >= 0.0:
 		return false
 	_sub = 0.0
 	var on_ground := state == "mount"
-	_sub_clip = "G_Mount_Punch" if on_ground else "G_Clinch_Knee"
+	_sub_clip = "G_Mount_Punch" if on_ground else "G_Clinch_Punch"
 	_sub_time = (0.62 if heavy_blow else 0.46) if on_ground else 0.52
 	_sub_damage = (19 if heavy_blow else 11) if on_ground else 14
 	serial += 1
@@ -463,7 +455,7 @@ func _update_hold(delta: float, u: float) -> void:
 	var after := _sub / _sub_time
 	visual.pose(_sub_clip, minf(after, 1.0) * visual.clip_length(_sub_clip))
 	if before < 0.5 and after >= 0.5:
-		landed.emit(other, MOVES["knee" if state == "clinch" else "hook"], "hit")
+		landed.emit(other, MOVES["hook"], "hit")
 		other.hurt.call(_sub_damage, body.global_position)
 	if after >= 1.0:
 		_sub = -1.0
@@ -608,7 +600,7 @@ func update(delta: float) -> void:
 			# Step in until the blow is in range, not through the opponent.
 			var room := 9.0 if other == null else Vector2(other.body.global_position.x - body.global_position.x, other.body.global_position.z - body.global_position.z).length()
 			# A knee carries the body in by itself, so it starts from farther off.
-			if u < float(move.hit) and room > float(move.get("stop", 1.1 if move_name == "knee" else 0.9)):
+			if u < float(move.hit) and room > float(move.get("stop", 0.9)):
 				speed = float(move.lunge)
 			# The fist finds the opponent's head, and stops on it.
 			if other != null and move_name in ["jab", "cross", "hook", "uppercut"] and room <= float(move.reach):

@@ -10,6 +10,7 @@ signal hit_confirmed(region: String, amount: int, killed: bool, target: Node3D, 
 signal dry_fired(has_reserve: bool)
 signal player_died
 signal melee_landed
+signal trick_started(name: String)
 ## Words for the HUD: PARRY, COUNTER, GUARD BROKEN...
 signal combat_call(text: String)
 
@@ -474,11 +475,12 @@ func _check_landing() -> bool:
 		_fall_peak = maxf(_fall_peak, global_position.y) if _was_airborne else global_position.y
 		_was_airborne = true
 		return false
+	# Feet on the ground again: the next wall run is allowed.
+	parkour.wall_run_used = false
 	if not _was_airborne:
 		return false
 	var fall := _fall_peak - global_position.y
 	reset_fall()
-	parkour.wall_run_used = false
 	if fall < 2.0:
 		return false
 	var planar := Vector3(velocity.x, 0.0, velocity.z)

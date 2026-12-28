@@ -4,10 +4,13 @@ class_name CharacterVisual
 ## animation tree. The parent body faces -Z; the models face +Z and are turned.
 
 const POSES := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "WallRun_L_Loop", "WallRun_R_Loop", "Roll",
-	"Punch_Jab", "Punch_Cross", "Punch_Enter", "Hit_Chest", "Hit_Head", "Melee_Hook", "Melee_Knee", "Melee_Uppercut", "Hit_Knockback", "KipUp",
+	"Punch_Jab", "Punch_Cross", "Punch_Enter", "Hit_Chest", "Hit_Head", "Melee_Hook", "Melee_Uppercut", "Hit_Knockback", "KipUp",
 	"Hang", "Shimmy_L", "Shimmy_R", "Ledge_Grab", "Lower", "Pull_Up", "Zip_Hang", "Dodge_L", "Dodge_R", "Roll_Back", "Stagger", "GetUp_Back", "GetUp_Front",
-	"K_Front", "K_Side", "K_Round", "K_Low", "K_Teep", "K_Axe", "K_Spin", "K_Fly", "K_FlyKnee", "E_Elbow",
-	"G_Clinch", "G_Clinched", "G_Clinch_Knee", "G_Throw", "G_Mount", "G_Mount_Punch", "G_Disarm"]
+	"K_Front", "K_Side", "K_Round", "K_Axe", "K_Spin", "K_Fly",
+	"G_Clinch", "G_Clinched", "G_Clinch_Punch", "G_Throw", "G_Mount", "G_Mount_Punch", "G_Disarm",
+	"PK_Speed_Vault", "PK_Kong_Vault", "PK_Dash_Vault", "PK_Lazy_Vault", "PK_Thief_Vault", "PK_Reverse_Vault", "PK_Turn_Vault", "PK_Underbar", "PK_Wall_Spin",
+	"PK_Tic_Tac", "PK_Wall_Climb_Run", "PK_Wall_Pop_Up", "PK_Muscle_Up", "PK_Wall_Jump", "PK_Front_Flip", "PK_Aerial_Cartwheel", "PK_Corkscrew", "PK_Wall_Flip",
+	"PK_Backflip", "PK_Side_Flip", "PK_Cartwheel", "PK_Dive_Roll", "PK_Gap_Jump", "PK_Precision_Leap", "PK_Front_Handspring", "PK_Dismount", "PK_Shoulder_Roll"]
 ## Poses with a fitting clip of Ara's own. Every other pose is retargeted by
 ## tools/retarget_ara.gd so it keeps the timing the game code is synced to.
 const OWN_CLIPS := {"Punch_Enter": "Block (unarmed)", "Hit_Knockback": "Knockdown", "Dodge_L": "Side dodge left", "Dodge_R": "Side dodge right", "Stagger": "Stumble and recover",

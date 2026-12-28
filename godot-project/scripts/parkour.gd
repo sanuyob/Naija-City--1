@@ -15,8 +15,48 @@ const HANG_DROP := 1.65   # feet below the ledge
 const HANG_REACH := 0.43  # feet behind the wall face
 const MAX_CATCH := 3.25   # highest ledge a standing jump reaches
 
+## Vaults JUMP can pick from. run: least speed (m/s) needed. grip: when both
+## hands are on top of the obstacle.
+const VAULTS := {
+	"Safety vault": {"clip": "SafetyVault", "run": 0.0, "grip": [0.1, 0.65]},
+	"Speed vault": {"clip": "PK_Speed_Vault", "run": 2.5},
+	"Lazy vault": {"clip": "PK_Lazy_Vault", "run": 0.0},
+	"Kong vault": {"clip": "PK_Kong_Vault", "run": 2.5, "grip": [0.3, 0.55]},
+	"Thief vault": {"clip": "PK_Thief_Vault", "run": 0.0},
+	"Dash vault": {"clip": "PK_Dash_Vault", "run": 3.0},
+	"Reverse vault": {"clip": "PK_Reverse_Vault", "run": 0.0, "grip": [0.2, 0.6]},
+	"Turn vault": {"clip": "PK_Turn_Vault", "run": 0.0, "grip": [0.2, 0.55], "turns": true},
+	"Wall-spin vault": {"clip": "PK_Wall_Spin", "run": 0.0, "grip": [0.25, 0.65]},
+}
+## Ways up a wall between chest and fingertip height.
+const CLIMBS := {
+	"Ledge climb-up": {"clip": "", "run": 0.0, "time": 1.15},
+	"Running wall climb": {"clip": "PK_Wall_Climb_Run", "run": 2.5, "time": 1.15},
+	"Wall pop-up": {"clip": "PK_Wall_Pop_Up", "run": 0.0, "time": 1.0},
+}
+## Tricks in the open. go: metres travelled (negative: backwards).
+const AERIALS := {
+	"Front flip": {"clip": "PK_Front_Flip", "run": 2.5, "go": 2.8},
+	"Side flip": {"clip": "PK_Side_Flip", "run": 0.0, "go": 1.6},
+	"Aerial cartwheel": {"clip": "PK_Aerial_Cartwheel", "run": 2.5, "go": 2.6},
+	"Backflip": {"clip": "PK_Backflip", "run": 0.0, "go": -0.9, "most": 2.5},
+	"Corkscrew flip": {"clip": "PK_Corkscrew", "run": 2.5, "go": 2.6},
+	"Dive roll": {"clip": "PK_Dive_Roll", "run": 2.5, "go": 3.0},
+	"Cartwheel": {"clip": "PK_Cartwheel", "run": 0.0, "go": 1.9, "time": 1.2},
+	"Front handspring": {"clip": "PK_Front_Handspring", "run": 2.5, "go": 2.6, "time": 1.2},
+}
+
 var player: UrbanPlayer
 var move := ""
+## The name of the move under way or last done.
+var trick := ""
+## When each move was last used, so that JUMP keeps changing.
+var _used := {}
+var _uses := 0
+var _to := Vector3.ZERO
+var _arc := 0.0
+var _side_step := Vector3.ZERO
+var _data := {}
 var time := 0.0
 var duration := 0.0
 
@@ -140,19 +180,52 @@ func try_auto(direction: Vector3, sprinting: bool) -> bool:
 		return true
 	return found.height <= 1.5 and _start_climb(found)
 
-## The JUMP button: the best move for whatever is in front, or beside.
+## The JUMP button: a move that suits whatever is in front, or beside, taking
+## turns among those that do. False leaves it to an ordinary jump.
 func try_jump(direction: Vector3, sprinting: bool) -> bool:
+	var run := _run_speed()
 	var found := probe(direction, 1.8 if sprinting else 1.5)
 	if not found.is_empty():
-		if found.height <= 0.62:
-			return _start_step(found)
 		if found.height <= 1.3 and found.depth <= 0.9 and _start_vault(found):
 			return true
+		if found.height <= 1.5 and run > 2.5 and found.depth > 0.9 and _start_precision(found):
+			return true
+		if found.height <= 0.62:
+			return _start_step(found)
+		if found.height <= 1.5:
+			return _start_climb(found)
 		if found.height <= 2.45:
 			return _start_climb(found)
 		if found.height <= MAX_CATCH:
 			return _start_catch(found)
-	return sprinting and try_wall_run()
+	if _start_underbar(direction):
+		return true
+	if run > 3.0 and _start_gap_jump(direction):
+		return true
+	if sprinting and try_wall_run():
+		return true
+	if _start_wall_flip(direction):
+		return true
+	if _start_dismount(direction):
+		return true
+	return _start_aerial(direction, run)
+
+func _run_speed() -> float:
+	return Vector2(player.velocity.x, player.velocity.z).length()
+
+## The eligible move used longest ago; earlier in the list wins a tie.
+func _pick(eligible: Array) -> String:
+	var best: String = eligible[0]
+	for name: String in eligible:
+		if int(_used.get(name, 0)) < int(_used.get(best, 0)):
+			best = name
+	return best
+
+func _called(name: String) -> void:
+	trick = name
+	_uses += 1
+	_used[name] = _uses
+	player.trick_started.emit(name)
 
 func _begin(name: String, seconds: float) -> void:
 	move = name
@@ -176,6 +249,7 @@ func _start_step(found: Dictionary) -> bool:
 	_length = length
 	_begin("step", clampf(length / 3.4, 0.28, 0.6))
 	_face(_into)
+	trick = "Step up"
 	return true
 
 func _start_vault(found: Dictionary) -> bool:
@@ -189,9 +263,12 @@ func _start_vault(found: Dictionary) -> bool:
 	if ground > found.top - 0.4 or not fits(Vector3(landing.x, maxf(ground, player.global_position.y - 3.0), landing.z)):
 		return false
 	_height = found.height
-	var run := Vector2(player.velocity.x, player.velocity.z).length()
-	_begin("vault", _length / clampf(run, 3.6, 5.8))
+	var run := _run_speed()
+	var name := _pick(VAULTS.keys().filter(func(n): return run >= float(VAULTS[n].run)))
+	_data = VAULTS[name]
+	_begin("vault", maxf(_length / clampf(run, 3.6, 5.8), player.visual.clip_length(_data.clip) * 0.85))
 	_face(_into)
+	_called(name)
 	return true
 
 func _start_climb(found: Dictionary) -> bool:
@@ -205,9 +282,146 @@ func _start_climb(found: Dictionary) -> bool:
 	end.y = found.top
 	if not fits(end):
 		return false
+	var run := _run_speed()
+	var name := "Climb-up"
+	_data = {"clip": ""}
+	if tall:
+		name = _pick(CLIMBS.keys().filter(func(n): return run >= float(CLIMBS[n].run)))
+		_data = CLIMBS[name]
 	_begin("climb", 1.15 if tall else 0.72)
 	_face(_into)
+	_called(name)
 	return true
+
+## A running leap up on to a wide, low surface.
+func _start_precision(found: Dictionary) -> bool:
+	var land: Vector3 = player.global_position + found.into * (found.distance + 0.55)
+	land.y = found.top
+	if not fits(land):
+		return false
+	_into = found.into
+	_fly("Precision leap", "PK_Precision_Leap", land, 0.35, 0.8)
+	return true
+
+## Through under a bar with the hands on it.
+func _start_underbar(direction: Vector3) -> bool:
+	var feet := player.global_position
+	for low: float in [0.3, 0.6, 0.85]:
+		if not _ray(feet + Vector3.UP * low, feet + Vector3.UP * low + direction * 2.2).is_empty():
+			return false
+	for level: float in [1.2, 1.4, 1.6]:
+		var hit := _ray(feet + Vector3.UP * level, feet + Vector3.UP * level + direction * 1.8)
+		if hit.is_empty() or absf(hit.normal.y) > 0.35:
+			continue
+		var into := -Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
+		if into.dot(direction) < 0.6:
+			return false
+		var distance := Vector2(hit.position.x - feet.x, hit.position.z - feet.z).length()
+		var end := feet + into * (distance + 1.5)
+		if not fits(end) or not fits(feet + into * (distance + 0.3), 0.8):
+			return false
+		_into = into
+		_face_point = hit.position
+		_length = distance + 1.5
+		_data = {"clip": "PK_Underbar"}
+		_begin("underbar", 0.85)
+		player.set_body_height(0.85)
+		_face(into)
+		_called("Underbar swing-through")
+		return true
+	return false
+
+## Across a drop to ground at about this height.
+func _start_gap_jump(direction: Vector3) -> bool:
+	var feet := player.global_position
+	var gap := false
+	for i in range(2, 13):
+		var at := feet + direction * (i * 0.5)
+		var ground := _ground_below(at)
+		if ground < feet.y - 1.2:
+			gap = true
+		elif gap and absf(ground - feet.y) < 0.5:
+			var land := feet + direction * (i * 0.5 + 0.6)
+			land.y = _ground_below(land)
+			if absf(land.y - ground) > 0.3 or not fits(land):
+				return false
+			_into = direction
+			_fly("Long-distance gap jump", "PK_Gap_Jump", land, 0.7, clampf(feet.distance_to(land) / 5.5, 0.8, 1.2))
+			return true
+	return false
+
+## Up a wall too tall to climb, and over backwards.
+func _start_wall_flip(direction: Vector3) -> bool:
+	if _run_speed() < 2.5:
+		return false
+	var start := player.global_position + Vector3.UP * 1.3
+	var hit := _ray(start, start + direction * 1.7)
+	if hit.is_empty() or absf(hit.normal.y) > 0.2:
+		return false
+	var into := -Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
+	if into.dot(direction) < 0.85:
+		return false
+	# It has to be taller than anything that could be climbed instead.
+	var high := player.global_position + Vector3.UP * 3.4
+	if _ray(high, high + into * 2.0).is_empty():
+		return false
+	var distance := Vector2(hit.position.x - start.x, hit.position.z - start.z).length()
+	var land := player.global_position + into * (distance - 1.9)
+	if not fits(land) or absf(_ground_below(land) - player.global_position.y) > 0.3:
+		return false
+	_into = into
+	_side_step = into * (distance - 0.55)
+	_fly("Wall flip", "PK_Wall_Flip", land, 0.15, 1.15)
+	return true
+
+## Off the edge of a height, down to the ground.
+func _start_dismount(direction: Vector3) -> bool:
+	var feet := player.global_position
+	if _ground_below(feet + direction * 1.0) > feet.y - 1.2:
+		return false
+	var land := feet + direction * 2.2
+	land.y = _ground_below(land)
+	if land.y < feet.y - 4.5 or land.y > feet.y - 1.2 or not fits(land):
+		return false
+	_into = direction
+	_fly("Wall dismount", "PK_Dismount", land, 0.3, 1.0)
+	return true
+
+## Room enough to leave the ground, travel and land on the same level.
+func _clear_for(direction: Vector3, go: float) -> bool:
+	var feet := player.global_position
+	var way := direction * signf(go)
+	var reach := absf(go)
+	for level: float in [0.4, 1.1, 1.9, 2.5]:
+		if not _ray(feet + Vector3.UP * level, feet + Vector3.UP * level + way * (reach + 0.45)).is_empty():
+			return false
+	for part: float in [0.5, 1.0]:
+		var at := feet + way * reach * part
+		if absf(_ground_below(at) - feet.y) > 0.25 or not fits(at):
+			return false
+	return true
+
+func _start_aerial(direction: Vector3, run: float) -> bool:
+	var eligible := AERIALS.keys().filter(func(n):
+		var a: Dictionary = AERIALS[n]
+		return run >= float(a.run) and run <= float(a.get("most", 99.0)) and _clear_for(direction, a.go))
+	if eligible.is_empty():
+		return false
+	var name := _pick(eligible)
+	var data: Dictionary = AERIALS[name]
+	_into = direction
+	_fly(name, data.clip, player.global_position + direction * float(data.go), 0.0,
+		float(data.get("time", player.visual.clip_length(data.clip))))
+	return true
+
+## A move that carries the body to a landing place by itself.
+func _fly(name: String, clip: String, land: Vector3, arc: float, seconds: float) -> void:
+	_data = {"clip": clip}
+	_to = land
+	_arc = arc
+	_begin("aerial", seconds)
+	_face(_into)
+	_called(name)
 
 func _hang_point(found: Dictionary) -> Vector3:
 	var at: Vector3 = found.face - found.into * HANG_REACH
@@ -222,6 +436,7 @@ func _start_catch(found: Dictionary) -> bool:
 	_origin = _hang_point(found)
 	_begin("catch", 0.45)
 	_face(_into)
+	_called("Cat leap and wall catch")
 	return true
 
 ## Catching a ledge in mid air (a cat leap, or saving a short jump).
@@ -248,12 +463,20 @@ func try_wall_run() -> bool:
 			continue
 		var along := forward.slide(hit.normal).normalized()
 		_into = -Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
+		if _pick(["Wall run", "Tic-tac wall rebound"]) == "Tic-tac wall rebound" and player.is_on_floor():
+			var land: Vector3 = player.global_position + along * 2.8 - _into * 0.7
+			if fits(land) and absf(_ground_below(land) - player.global_position.y) < 0.3:
+				_side_step = player.global_position + along * 1.1 + _into * maxf(0.0, start.distance_to(hit.position) - 0.45) - player.global_position
+				_into = along
+				_fly("Tic-tac wall rebound", "PK_Tic_Tac", land, 0.55, 0.95)
+				return true
 		_side = side
 		_velocity = along * clampf(flat.length(), 5.0, 6.8)
 		_velocity.y = 3.2
 		wall_run_used = true
 		_begin("wall_run", 0.95)
 		_face(along)
+		_called("Wall run")
 		return true
 	return false
 
@@ -267,8 +490,9 @@ func start_slide(direction: Vector3) -> bool:
 
 func start_roll(direction: Vector3) -> void:
 	_into = direction
-	_begin("roll", 0.75)
+	_begin("roll", 0.85)
 	_face(direction)
+	_called("Shoulder roll")
 
 ## Turning round at an edge and lowering into a hang instead of jumping off.
 func try_climb_down(direction: Vector3) -> bool:
@@ -302,6 +526,7 @@ func cancel() -> void:
 	if move == "":
 		return
 	move = ""
+	_side_step = Vector3.ZERO
 	player.set_body_height(1.82)
 	player.visual.end_pose()
 	cooldown = 0.35
@@ -338,19 +563,26 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 				_finish(3.4)
 		"vault":
 			var at := _from.lerp(_origin, smoothstep(0.0, 0.3, u)) + _into * _length * u
-			at.y = _from.y + sin(PI * u) * maxf(0.0, _height - 0.95)
+			at.y = _from.y + sin(PI * u) * maxf(0.0, _height - 0.8)
 			player.global_position = at
-			_show("SafetyVault", u)
-			_grip_top(found_face(_height), smoothstep(0.1, 0.25, u) * (1.0 - smoothstep(0.55, 0.7, u)))
+			_show(_data.clip, u)
+			if _data.has("grip"):
+				var window: Array = _data.grip
+				_grip_top(found_face(_height), smoothstep(window[0], window[0] + 0.12, u) * (1.0 - smoothstep(window[1], window[1] + 0.12, u)))
 			if u >= 1.0:
-				_finish(4.4)
+				if _data.has("turns"):
+					# He comes down facing the way he came.
+					player.rotation.y += PI
+					_finish(0.0)
+				else:
+					_finish(4.4)
 		"climb":
 			var authored := 2.0 if _clip == "ClimbUp_2m" else 1.0
 			var path := _curve(_clip, u)
 			var at := _from.lerp(_origin, settle) + _into * path.y
 			at.y = _from.y + path.x / authored * _height
 			player.global_position = at
-			_show(_clip, u)
+			_show(_clip if _data.clip == "" else _data.clip, u)
 			_grip_top(found_face(_height), smoothstep(0.1, 0.3, u) * (1.0 - smoothstep(0.55, 0.75, u)))
 			if u >= 1.0:
 				_finish(1.0)
@@ -380,7 +612,7 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			var at := _from + _into * (path.y - base.y)
 			at.y = lerpf(_from.y, _top + 0.02, (path.x - base.x) / (2.0 - base.x))
 			player.global_position = at
-			_show("Pull_Up", u)
+			_show(_data.clip, u)
 			# The hands let go once the chest is over the lip.
 			_grip_ledge(1.0 - smoothstep(0.25, 0.55, u))
 			if u >= 1.0:
@@ -395,13 +627,49 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			player.visual.ik.run_wall(_into)
 			if jump:
 				var away := (-_into * 0.75 + _velocity.normalized()).normalized()
-				_leap(away * 6.0 + Vector3.UP * 5.2)
+				_velocity = away * 6.0 + Vector3.UP * 5.2
+				_data = {"clip": "PK_Wall_Jump"}
+				_begin("leap", 0.7)
+				_velocity = away * 6.0 + Vector3.UP * 5.2
+				_face(Vector3(away.x, 0.0, away.z).normalized())
+				_into = Vector3(away.x, 0.0, away.z).normalized()
+				_called("Wall run into a jump")
 			elif u >= 1.0 or wall.is_empty() or not fits(at):
 				_leap(Vector3(_velocity.x, 0.0, _velocity.z) - _into * 1.5)
 			else:
 				# Stay a shoulder's width off the wall.
 				at += _into * ((Vector2(wall.position.x - at.x, wall.position.z - at.z).length()) - 0.42)
 				player.global_position = at
+		"aerial":
+			var w := smoothstep(0.0, 1.0, u) if _arc > 0.0 else u
+			var at := _from.lerp(_to, w)
+			if _side_step != Vector3.ZERO:
+				# Out to the wall first, then on to the landing.
+				var mid := _from + _side_step
+				at = _from.lerp(mid, w / 0.4) if w < 0.4 else mid.lerp(_to, (w - 0.4) / 0.6)
+			at.y = lerpf(_from.y, _to.y, w) + sin(PI * u) * _arc
+			player.global_position = at
+			_show(_data.clip, u)
+			if u >= 1.0:
+				player.global_position = _to
+				_finish(minf(4.0, _from.distance_to(_to) / duration))
+		"leap":
+			_velocity.y -= 18.0 * delta
+			player.velocity = _velocity
+			player.move_and_slide()
+			_show(_data.clip, u)
+			if u >= 1.0 or (time > 0.15 and player.is_on_floor()):
+				var carried := Vector3(player.velocity.x, player.velocity.y, player.velocity.z)
+				cancel()
+				player.velocity = carried
+				player.reset_fall()
+		"underbar":
+			var at := _from + _into * _length * u
+			player.global_position = at
+			_show(_data.clip, u)
+			_grip_top(_face_point, smoothstep(0.1, 0.25, u) * (1.0 - smoothstep(0.55, 0.7, u)))
+			if u >= 1.0:
+				_finish(4.0)
 		"slide":
 			var headroom := fits(player.global_position, 1.75)
 			var speed := maxf(2.6, _velocity.length() - 5.0 * delta)
@@ -419,12 +687,13 @@ func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			elif time > 4.0:
 				_finish(0.0)
 		"roll":
-			player.velocity = _into * lerpf(5.0, 2.5, u)
+			player.velocity = _into * lerpf(5.0, 3.2, u)
 			player.velocity.y = -4.0
 			player.move_and_slide()
-			_show("Roll", u)
+			_show("PK_Shoulder_Roll", u)
 			if u >= 1.0:
-				_finish(3.0)
+				# Up and straight back into the run.
+				_finish(4.4)
 		"zip":
 			_zip_t = minf(1.0, _zip_t + delta / duration * smoothstep(0.0, 0.5, time) * 1.1)
 			var at := _zip_a.lerp(_zip_b, _zip_t) - Vector3.UP * 2.0
@@ -461,13 +730,13 @@ func _hang(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 		var end := player.global_position + _into * 1.45
 		end.y = _top
 		if fits(end):
-			_begin("pull_up", 0.85)
+			_pull_up()
 			return
 		# Nothing to stand on: a narrow wall gets climbed over.
 		var over := player.global_position + _into * 1.1
 		over.y = _top + 0.3
 		if fits(over):
-			_begin("pull_up", 0.85)
+			_pull_up()
 			return
 	var shimmy := 0.0
 	if absf(sideways) > 0.35 and absf(sideways) > absf(toward):
@@ -480,6 +749,8 @@ func _hang(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 		var ledge := _ray(lip, lip + Vector3.DOWN * 0.9)
 		if not wall.is_empty() and not ledge.is_empty() and absf(ledge.position.y - _top) < 0.12:
 			player.global_position = next
+			if _shimmy_phase == 0.0:
+				_called("Ledge shimmy")
 		else:
 			shimmy = 0.0
 	if shimmy == 0.0:
@@ -489,3 +760,10 @@ func _hang(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 		_shimmy_phase = fmod(_shimmy_phase + delta, 0.8)
 		player.visual.pose("Shimmy_R" if shimmy > 0.0 else "Shimmy_L", _shimmy_phase)
 	_grip_ledge(1.0)
+
+func _pull_up() -> void:
+	var name := _pick(["Ledge grab and climb-up", "Muscle-up"])
+	var muscle := name == "Muscle-up"
+	_data = {"clip": "PK_Muscle_Up" if muscle else "Pull_Up"}
+	_begin("pull_up", 1.15 if muscle else 0.85)
+	_called(name)

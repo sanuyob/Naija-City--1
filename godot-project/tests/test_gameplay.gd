@@ -116,6 +116,7 @@ func _run() -> void:
 	await test_gunplay()
 	await test_floored_target()
 	await test_removed_body()
+	await test_thirty_moves()
 	await test_feedback()
 	await test_presentation()
 	await test_scope()
@@ -728,9 +729,14 @@ func test_parkour() -> void:
 	check(not player.visual._trolley.visible, "the trolley is put away afterwards")
 
 	await start_at(Vector3(0, 0.05, 2.0))
-	await tap("jump")
-	await frames(8)
-	check(not player.parkour.active() and player.global_position.y > 0.4, "JUMP in the open is still a plain jump", at_text())
+	var tricks: Array = []
+	for i in 3:
+		await start_at(Vector3(0, 0.05, 2.0))
+		await tap("jump")
+		tricks.append(player.parkour.trick)
+		await follow()
+		await frames(20)
+	check(tricks[0] != tricks[1] and tricks[1] != tricks[2], "JUMP in the open does a different trick each time", str(tricks))
 
 func test_performance() -> void:
 	print("\n== Performance ==")
@@ -802,25 +808,27 @@ func test_martial() -> void:
 	check(first == "front_kick" and enemy.health == 100 - 13, "tapping KICK lands a front kick", "%s hp %d" % [first, enemy.health])
 	enemy = await duel()
 	var seen: Array = []
-	for i in 4:
+	for i in 3:
 		await tap("style")
 		seen.append(player.fighter.style)
-	check(seen == ["karate", "taekwondo", "muaythai", "boxing"], "STYLE cycles the four arts", str(seen))
+	check(seen == ["karate", "taekwondo", "boxing"], "STYLE cycles boxing, karate and taekwondo", str(seen))
+	var thai := ["muaythai", "knee", "elbow", "teep", "low_kick", "flying_knee"]
+	check(thai.all(func(m): return not Fighter.MOVES.has(m) and not Fighter.STYLES.has(m) and not RaiderAI.BOSS_ARTS.has(m)), "no Muay Thai move or style is left")
+	for clip: String in ["Melee_Knee", "K_Low", "K_Teep", "K_FlyKnee", "E_Elbow", "G_Clinch_Knee"]:
+		check(not CharacterVisual.POSES.has(clip) and not player.visual._player.has_animation("parkour/" + clip), "the %s clip is gone" % clip)
 
-	for name: String in ["front_kick", "side_kick", "round_kick", "low_kick", "teep", "axe_kick", "spin_kick", "elbow"]:
+	for name: String in ["front_kick", "side_kick", "round_kick", "axe_kick", "spin_kick"]:
 		enemy = await duel(0, 1.4)
 		player.fighter._attack(name, Vector3.ZERO)
 		var gap := 9.0
 		var move: Dictionary = Fighter.MOVES[name]
 		for i in int(move.time * 60.0 * 0.62):
 			await fight_frames(enemy, 1)
-			if name != "elbow":
-				gap = minf(gap, await foot_gap(enemy))
+			gap = minf(gap, await foot_gap(enemy))
 		check(enemy.health == 100 - int(move.damage), "%s lands" % name, "hp %d" % enemy.health)
-		if name != "elbow":
-			check(gap < 0.55, "%s: the foot reaches the body" % name, "%.2f m from its centre" % gap)
+		check(gap < 0.55, "%s: the foot reaches the body" % name, "%.2f m from its centre" % gap)
 
-	for style: Array in [["karate", "flying_kick"], ["muaythai", "flying_knee"]]:
+	for style: Array in [["karate", "flying_kick"], ["boxing", "flying_kick"]]:
 		enemy = await duel(0, 3.8)
 		player.fighter.style = style[0]
 		player.fighter.kick(Vector3.ZERO, false, true)
@@ -829,16 +837,11 @@ func test_martial() -> void:
 		check(named == style[1] and enemy.health < 100, "a running KICK is a %s" % style[1].replace("_", " "), "%s hp %d" % [named, enemy.health])
 
 	enemy = await duel()
-	player.fighter._attack("low_kick", Vector3.ZERO)
-	await fight_frames(enemy, 30)
-	check(enemy.fighter.slowed > 1.5 and enemy.fighter.move_speed_scale() < 1.0, "a low kick slows the leg")
-
-	enemy = await duel()
 	block(Vector3(0, 1.0, enemy.global_position.z - 1.2), Vector3(3, 2, 0.4))
 	await frames(2)
-	player.fighter._attack("teep", Vector3.ZERO)
+	player.fighter._attack("side_kick", Vector3.ZERO)
 	await fight_frames(enemy, 45)
-	check(enemy.health <= 100 - 12 - 12, "a teep into a wall hurts twice", "hp %d" % enemy.health)
+	check(enemy.health <= 100 - 20 - 12, "a side kick into a wall hurts twice", "hp %d" % enemy.health)
 
 	enemy = await duel(0, 3.0)
 	player.look_yaw = 0.0
@@ -949,9 +952,9 @@ func test_martial() -> void:
 		if first_blow < 0 and player.health < player.max_health:
 			first_blow = i
 	var lost := player.max_health - player.health
-	check(moves.has("flying_kick") or moves.has("flying_knee"), "he leaps in from range", str(moves.keys()))
+	check(moves.has("flying_kick"), "he leaps in from range", str(moves.keys()))
 	check(arts.size() >= 3, "he switches between arts", str(arts.keys()))
-	check(moves.keys().filter(func(m): return m.ends_with("kick") or m in ["teep", "elbow"]).size() >= 3, "he uses kicks and elbows")
+	check(moves.keys().filter(func(m): return m.ends_with("kick") or m in []).size() >= 3, "he uses several kicks")
 	check(not holds.is_empty(), "he takes the fight to a hold", str(holds.keys()))
 	check(lost >= 200, "standing still against him is fatal", "%d damage in 40 s, first at %.1f s" % [lost, first_blow / 60.0])
 
@@ -1235,7 +1238,7 @@ func test_melee() -> void:
 	await frames(2)
 	var heavy := player.fighter.move_name
 	await step_dummy(enemy, 60)
-	check(heavy == "knee" and enemy.health == 100 - 18, "holding MELEE throws one heavy blow", "%s hp %d" % [heavy, enemy.health])
+	check(heavy == "hook" and enemy.health == 100 - 15, "holding MELEE throws one heavy blow", "%s hp %d" % [heavy, enemy.health])
 
 	enemy = await duel()
 	enemy.state = RaiderAI.State.COMBAT
@@ -1364,7 +1367,7 @@ func test_ragdoll() -> void:
 
 	enemy = await duel()
 	enemy.state = RaiderAI.State.COMBAT
-	player.fighter._attack("knee", Vector3.ZERO)
+	player.fighter._attack("hook", Vector3.ZERO)
 	seen = await watch(enemy, 80)
 	check(seen.bodies > 0 and seen.low > 0.5, "a heavy blow whips the torso without flooring", "hips %.2f" % seen.low)
 	check(seen.step < 0.25, "and the torso is not flung", "%.2f m in a frame" % seen.step)
@@ -1668,3 +1671,183 @@ func test_scope() -> void:
 	touch(7, pad.centre_of("grab"), false)
 	await frames(2)
 	check(grab.mode == 1 and pad.buttons.grab.label == "GRAVITY", "holding GRAB changes the mode HANDS used to", "%d" % grab.mode)
+
+const DECK := 40.0
+
+## A flat deck high over the city, so each move gets exactly the geometry it needs.
+func deck() -> void:
+	await load_game()
+	block(Vector3(0, DECK - 0.5, -5), Vector3(40, 1, 30))
+
+## A block standing on the deck, its near face at z.
+func obstacle(z: float, height: float, depth: float, width := 6.0, x := 0.0) -> void:
+	block(Vector3(x, DECK + height * 0.5, z + depth * 0.5), Vector3(width, height, depth))
+
+## Makes the named move the one whose turn it is.
+func turn_of(name: String) -> void:
+	player.parkour._used.clear()
+	for other: String in Parkour.VAULTS.keys() + Parkour.CLIMBS.keys() + Parkour.AERIALS.keys() \
+			+ ["Wall run", "Tic-tac wall rebound", "Ledge grab and climb-up", "Muscle-up"]:
+		player.parkour._used[other] = 1 if other != name else 0
+
+## Sprints along +Z from start until z reaches at, then presses JUMP.
+func run_and_jump(start: Vector3, at: float) -> void:
+	await start_at(start)
+	player.sprint_toggle = true
+	stick(0, Vector2(0, -1))
+	for i in 200:
+		if player.global_position.z >= at or player.parkour.active():
+			break
+		await frames(1)
+	if not player.parkour.active():
+		touch(7, pad.centre_of("jump"), true)
+		await frames(1)
+		touch(7, pad.centre_of("jump"), false)
+
+## Follows the move under way to its end: which clip showed, and whether it ended.
+func finish_move(wanted: String) -> Dictionary:
+	var clips := {}
+	var seen := false
+	var done := false
+	for i in 300:
+		if player.parkour.active() and player.parkour.trick == wanted:
+			seen = true
+			if player.visual.posing != "":
+				clips[player.visual.posing] = true
+		if seen and (not player.parkour.active() or player.parkour.hanging()):
+			done = true
+			break
+		await frames(1)
+	touch(0, Vector2.ZERO, false)
+	player.sprint_toggle = false
+	await frames(40)
+	return {"seen": seen, "done": done, "clips": clips.keys()}
+
+func expect(number: int, wanted: String, clip: String, landed: float, min_z := -INF, max_z := INF) -> void:
+	var result := await finish_move(wanted)
+	var height := player.global_position.y - DECK
+	var extra := player.global_position.z > min_z and player.global_position.z < max_z
+	var good: bool = result.seen and result.done and result.clips.has(clip) and extra and player.health == 100
+	if landed >= 0.0:
+		good = good and absf(height - landed) < 0.2 and not player.parkour.active()
+	check(good, "%d. %s" % [number, wanted], "plays %s, ends %.2f m up at z %.1f (%s)" % [str(result.clips), height, player.global_position.z, player.parkour.trick])
+
+func test_thirty_moves() -> void:
+	print("\n== The thirty parkour moves ==")
+	var number := 0
+	var vaults := {"Speed vault": 1, "Kong vault": 2, "Dash vault": 3, "Lazy vault": 4, "Thief vault": 5,
+		"Reverse vault": 6, "Safety vault": 7, "Turn vault": 8, "Wall-spin vault": 10}
+	await deck()
+	obstacle(0.0, 0.9, 0.3)
+	for name: String in vaults:
+		turn_of(name)
+		if float(Parkour.VAULTS[name].run) > 0.0:
+			await run_and_jump(Vector3(0, DECK + 0.05, -7), -1.7)
+		else:
+			await start_at(Vector3(0, DECK + 0.05, -1.1))
+			await tap("jump")
+		var result := await finish_move(name)
+		check(result.seen and result.done and result.clips.has(Parkour.VAULTS[name].clip) and player.global_position.z > 0.4 and absf(player.global_position.y - DECK) < 0.2,
+			"%d. %s" % [vaults[name], name], "over to z %.1f, plays %s" % [player.global_position.z, str(result.clips)])
+
+	await deck()
+	obstacle(0.0, 0.45, 0.3, 6.0)
+	block(Vector3(0, DECK + 1.35, 6.15), Vector3(6, 0.45, 0.3))
+	await run_and_jump(Vector3(0, DECK + 0.05, 1.0), 4.4)
+	await expect(9, "Underbar swing-through", "PK_Underbar", 0.0, 6.4)
+
+	await deck()
+	obstacle(0.0, 2.1, 3.0)
+	turn_of("Running wall climb")
+	await run_and_jump(Vector3(0, DECK + 0.05, -6), -1.6)
+	await expect(11, "Running wall climb", "PK_Wall_Climb_Run", 2.1)
+	turn_of("Wall pop-up")
+	await start_at(Vector3(0, DECK + 0.05, -1.0))
+	await tap("jump")
+	await expect(19, "Wall pop-up", "PK_Wall_Pop_Up", 2.1)
+
+	await deck()
+	block(Vector3(1.2, DECK + 2.0, 0), Vector3(0.5, 4, 16))
+	turn_of("Wall run")
+	await run_and_jump(Vector3(0.2, DECK + 0.05, -7), -3.0)
+	await expect(12, "Wall run", "WallRun_R_Loop" if player.parkour._side > 0.0 else "WallRun_L_Loop", -1.0)
+	turn_of("Wall run")
+	await run_and_jump(Vector3(0.2, DECK + 0.05, -7), -3.0)
+	await frames(10)
+	await tap("jump")
+	await expect(13, "Wall run into a jump", "PK_Wall_Jump", 0.0)
+	turn_of("Tic-tac wall rebound")
+	await run_and_jump(Vector3(0.2, DECK + 0.05, -7), -3.0)
+	await expect(14, "Tic-tac wall rebound", "PK_Tic_Tac", 0.0)
+
+	await deck()
+	obstacle(0.0, 2.9, 3.0)
+	await start_at(Vector3(0, DECK + 0.05, -1.0))
+	await tap("jump")
+	await expect(15, "Cat leap and wall catch", "Ledge_Grab", -1.0)
+	await frames(10)
+	var x := player.global_position.x
+	stick(0, Vector2(-1, 0))
+	await frames(40)
+	var shimmied := player.parkour.trick == "Ledge shimmy" and player.visual.posing.begins_with("Shimmy")
+	touch(0, Vector2.ZERO, false)
+	check(shimmied and absf(player.global_position.x - x) > 0.3, "17. Ledge shimmy", "%.2f m, plays %s" % [player.global_position.x - x, player.visual.posing])
+	turn_of("Ledge grab and climb-up")
+	await tap("jump")
+	await expect(16, "Ledge grab and climb-up", "Pull_Up", 2.9)
+	turn_of("Muscle-up")
+	await start_at(Vector3(0, DECK + 0.05, -1.0))
+	await tap("jump")
+	await finish_move("Cat leap and wall catch")
+	await tap("jump")
+	await expect(18, "Muscle-up", "PK_Muscle_Up", 2.9)
+
+	await deck()
+	obstacle(-4.0, 2.5, 4.0)
+	await start_at(Vector3(0, DECK + 2.55, -0.5))
+	await tap("jump")
+	await expect(20, "Wall dismount", "PK_Dismount", 0.0, 0.3)
+
+	await deck()
+	obstacle(0.0, 0.9, 3.0)
+	await run_and_jump(Vector3(0, DECK + 0.05, -7), -1.7)
+	await expect(21, "Precision leap", "PK_Precision_Leap", 0.9)
+
+	await deck()
+	block(Vector3(0, DECK - 0.5, 21.5), Vector3(40, 1, 16))
+	await run_and_jump(Vector3(0, DECK + 0.05, 3), 9.0)
+	await expect(22, "Long-distance gap jump", "PK_Gap_Jump", 0.0, 13.4)
+
+	await deck()
+	for entry: Array in [[23, "Front flip"], [24, "Backflip"], [25, "Side flip"], [26, "Aerial cartwheel"], [27, "Corkscrew flip"], [29, "Dive roll"], [0, "Cartwheel"], [0, "Front handspring"]]:
+		turn_of(entry[1])
+		if float(Parkour.AERIALS[entry[1]].run) > 0.0:
+			await run_and_jump(Vector3(0, DECK + 0.05, -14), -9.0)
+		else:
+			await start_at(Vector3(0, DECK + 0.05, -5))
+			await tap("jump")
+		var result := await finish_move(entry[1])
+		var label: String = "%d. %s" % entry if entry[0] > 0 else "extra: %s" % entry[1]
+		check(result.seen and result.done and result.clips.has(Parkour.AERIALS[entry[1]].clip) and absf(player.global_position.y - DECK) < 0.2,
+			label, "ends at z %.1f, plays %s" % [player.global_position.z, str(result.clips)])
+
+	await deck()
+	obstacle(0.0, 5.0, 1.0)
+	await run_and_jump(Vector3(0, DECK + 0.05, -7), -1.55)
+	await expect(28, "Wall flip", "PK_Wall_Flip", 0.0, -INF, -1.0)
+
+	await deck()
+	obstacle(-14.0, 3.0, 9.0)
+	await start_at(Vector3(0, DECK + 3.05, -9))
+	player.sprint_toggle = true
+	stick(0, Vector2(0, -1))
+	await expect(30, "Shoulder roll", "PK_Shoulder_Roll", 0.0)
+
+	# No room, no move.
+	await deck()
+	obstacle(1.0, 3.6, 0.5)
+	obstacle(-0.9, 3.6, 0.5)
+	await start_at(Vector3(0, DECK + 0.05, 0.3))
+	await tap("jump")
+	await frames(4)
+	check(not player.parkour.active(), "boxed in by walls, JUMP is only a jump", player.parkour.trick)

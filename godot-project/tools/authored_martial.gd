@@ -1,5 +1,5 @@
 extends RefCounted
-## Kicks, elbow and grappling clips. Neither Ara nor the Quaternius library has
+## Kicks and grappling clips. Neither Ara nor the Quaternius library has
 ## them, so each is a short list of key poses solved with authored_ara.gd's limb
 ## IK. Body space: metres, x right, y up, z forwards. Kicks use the right leg.
 ## combat.gd lands every blow half way through its clip.
@@ -89,22 +89,12 @@ func build() -> void:
 		{"turn": 70.0, "rf": Vector3(0.05, 0.75, 0.10), "rk": Vector3(0.2, 1, 0.3), "hip": Vector3(0, -0.04, 0.05), "roll": -10.0},
 		{"turn": 95.0, "rf": Vector3(0.05, 1.15, 1.02), "rk": Vector3(-0.2, 1, 0), "rt": Vector3(-1, -0.3, 0.2), "hip": Vector3(0, 0.0, 0.18), "roll": -38.0, "pitch": 0.0,
 		"rh": Vector3(0.05, 1.30, 0.30), "lh": Vector3(-0.20, 1.40, 0.05)})
-	# Mawashi geri / Thai round: hip turns over, shin travels level.
+	# Mawashi geri: hip turns over, shin travels level.
 	_strike_clip("K_Round", 0.68,
 		{"turn": 45.0, "rf": Vector3(0.55, 0.80, 0.0), "rk": Vector3(1, 0.3, 0.5), "hip": Vector3(0, -0.02, 0.06), "pitch": -6.0},
 		{"turn": 85.0, "rf": Vector3(0.0, 1.22, 0.96), "rk": Vector3(1, 0.1, 0.2), "rt": Vector3(-0.8, -0.2, 0.6), "hip": Vector3(-0.04, 0.02, 0.18), "pitch": -8.0, "roll": -28.0,
 		"rh": Vector3(0.45, 1.05, -0.10), "lh": Vector3(-0.05, 1.55, 0.22)},
 		{"turn": 45.0, "rf": Vector3(0.45, 0.60, 0.15), "rk": Vector3(1, 0.3, 0.5)})
-	# Muay Thai low kick: chop down into the thigh.
-	_strike_clip("K_Low", 0.58,
-		{"turn": 35.0, "rf": Vector3(0.52, 0.55, -0.05), "rk": Vector3(1, 0.4, 0.5)},
-		{"turn": 80.0, "rf": Vector3(-0.08, 0.52, 0.90), "rk": Vector3(1, 0.3, 0.2), "rt": Vector3(-0.8, -0.3, 0.6), "hip": Vector3(-0.03, -0.12, 0.20), "roll": -18.0,
-		"rh": Vector3(0.45, 1.0, -0.10), "lh": Vector3(-0.05, 1.52, 0.22)})
-	# Muay Thai teep: a long push with the ball of the foot.
-	_strike_clip("K_Teep", 0.6,
-		{"rf": Vector3(0.10, 0.78, 0.12), "rk": Vector3(0.05, 0.7, 1), "pitch": -6.0},
-		{"rf": Vector3(0.06, 0.96, 1.06), "rk": Vector3(0, 1, 0.3), "rt": Vector3(0, 1, 0.25), "hip": Vector3(0, -0.04, 0.24), "pitch": -24.0,
-		"rh": Vector3(0.24, 1.25, -0.05)})
 	# Taekwondo naeryo chagi: swing the straight leg overhead and drop the heel.
 	_clip("K_Axe", 0.82, [_key(0.0, {}),
 		_key(0.22, {"rf": Vector3(0.14, 0.80, 0.55), "rk": Vector3(0, 0.5, 1), "pitch": -8.0}),
@@ -129,35 +119,22 @@ func build() -> void:
 			"lf": Vector3(-0.05, 0.75, 0.05), "roll": -24.0}),
 		_key(0.85, {"hip": Vector3(0, -0.18, 0.0), "pitch": 10.0}),
 		_key(1.0, {})])
-	# Muay Thai flying knee.
-	_clip("K_FlyKnee", 0.8, [_key(0.0, {}),
-		_key(0.20, {"hip": Vector3(0, -0.22, 0.0), "pitch": 14.0}),
-		_key(0.50, {"hip": Vector3(0, 0.36, 0.22), "rf": Vector3(0.12, 0.98, 0.40), "rk": Vector3(0, 0.7, 1), "lf": Vector3(-0.15, 0.50, -0.30), "pitch": -10.0,
-			"rh": Vector3(0.16, 1.85, 0.45), "lh": Vector3(-0.16, 1.85, 0.45)}),
-		_key(0.85, {"hip": Vector3(0, -0.18, 0.0), "pitch": 10.0}),
-		_key(1.0, {})])
-	# Muay Thai sok tat: elbow swung level across the face.
-	_clip("E_Elbow", 0.5, [_key(0.0, {}),
-		_key(0.28, {"turn": -25.0, "rh": Vector3(0.22, 1.52, 0.10), "rp": Vector3(1, 0.1, -0.2)}),
-		_key(0.50, {"turn": 45.0, "rh": Vector3(-0.14, 1.56, 0.20), "rp": Vector3(0.25, 0.05, 1), "hip": Vector3(0, -0.08, 0.18)}),
-		_key(0.64, {"turn": 55.0, "rh": Vector3(-0.22, 1.52, 0.14), "rp": Vector3(-0.1, 0.05, 1), "hip": Vector3(0, -0.08, 0.18)}),
-		_key(1.0, {})])
 	_grapples()
 
 func _grapples() -> void:
-	# Both hands clasped behind the other's neck, elbows in.
-	var hold := {"rh": Vector3(0.10, 1.58, 0.56), "lh": Vector3(-0.10, 1.58, 0.56), "rp": Vector3(0.3, -1, 0), "lp": Vector3(-0.3, -1, 0),
+	# A collar and sleeve grip.
+	var hold := {"rh": Vector3(0.04, 1.42, 0.54), "lh": Vector3(-0.30, 1.16, 0.46), "rp": Vector3(0.5, -1, 0), "lp": Vector3(-0.6, -1, 0),
 		"hip": Vector3(0, -0.07, 0.04), "lf": Vector3(-0.20, 0.09, 0.12), "rf": Vector3(0.20, 0.09, -0.20)}
 	var held := {"pitch": 30.0, "hip": Vector3(0, -0.14, -0.06), "rh": Vector3(0.20, 1.24, 0.42), "lh": Vector3(-0.20, 1.24, 0.42),
 		"rp": Vector3(1, -0.3, 0), "lp": Vector3(-1, -0.3, 0), "lf": Vector3(-0.24, 0.09, 0.12), "rf": Vector3(0.24, 0.09, -0.18)}
 	_clip("G_Clinch", 0.5, [_key(0.0, hold), _key(1.0, hold)])
 	_clip("G_Clinched", 0.5, [_key(0.0, held), _key(1.0, held)])
+	# The sleeve hand lets the other fire a short uppercut to the body.
 	var load := hold.duplicate()
-	load.merge({"rf": Vector3(0.20, 0.09, -0.40), "hip": Vector3(0, -0.04, -0.04)}, true)
-	var knee := hold.duplicate()
-	knee.merge({"rf": Vector3(0.12, 0.66, 0.30), "rk": Vector3(0, 0.55, 1), "hip": Vector3(0, 0.02, 0.18), "pitch": -10.0,
-		"rh": Vector3(0.10, 1.40, 0.44), "lh": Vector3(-0.10, 1.40, 0.44)}, true)
-	_clip("G_Clinch_Knee", 0.52, [_key(0.0, hold), _key(0.28, load), _key(0.50, knee), _key(0.62, knee), _key(1.0, hold)])
+	load.merge({"rh": Vector3(0.30, 0.92, 0.14), "turn": -22.0, "hip": Vector3(0, -0.14, 0.02)}, true)
+	var punch := hold.duplicate()
+	punch.merge({"rh": Vector3(0.02, 1.24, 0.60), "turn": 24.0, "hip": Vector3(0, -0.04, 0.12)}, true)
+	_clip("G_Clinch_Punch", 0.52, [_key(0.0, hold), _key(0.28, load), _key(0.50, punch), _key(0.62, punch), _key(1.0, hold)])
 	# Hip throw: step in, turn the back to them, load and tip them over.
 	_clip("G_Throw", 0.85, [_key(0.0, hold),
 		_key(0.30, {"turn": 110.0, "hip": Vector3(0, -0.30, 0.05), "rf": Vector3(-0.05, 0.09, 0.15), "lf": Vector3(-0.25, 0.09, -0.15),

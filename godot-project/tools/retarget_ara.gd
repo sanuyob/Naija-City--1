@@ -9,9 +9,12 @@ const PARKOUR := "res://assets/parkour/parkour_library.res"
 const OUT := "res://assets/parkour/ara/%s.res"
 const NAMES := ["Mija", "Bala", "Tunde", "Kola"]
 const CLIPS := ["StepUp", "SafetyVault", "ClimbUp_1m", "ClimbUp_2m", "Slide_Start", "Slide_Loop", "Slide_Exit", "Roll",
-	"Punch_Jab", "Punch_Cross", "Hit_Chest", "Hit_Head", "Melee_Knee", "Melee_Uppercut", "KipUp"]
+	"Punch_Jab", "Punch_Cross", "Hit_Chest", "Hit_Head", "Melee_Uppercut", "KipUp"]
 const FPS := 30.0
 const Authored := preload("res://tools/authored_ara.gd")
+## Real captured movement, cut out by tools/extract_cmu.py.
+const Parkouring := preload("res://tools/authored_parkour.gd")
+const MOCAP := "res://assets/mocap/cmu_moves.json"
 
 ## Source bone -> [Ara bone, source child, Ara child]. Limbs are lined up by the
 ## direction of the bone, because the two rest poses differ (T against A).
@@ -51,6 +54,9 @@ func _initialize() -> void:
 		var library := _retarget(source, player, target, String(scene.get_path_to(target)))
 		var own: AnimationPlayer = scene.find_children("*", "AnimationPlayer", true, false)[0]
 		Authored.new(scene, target, own, library, who).build()
+		_mocap(target, String(scene.get_path_to(target)), library)
+		var authored := Authored.new(scene, target, own, library, who)
+		Parkouring.new(authored).build()
 		failed = ResourceSaver.save(library, OUT % who, ResourceSaver.FLAG_COMPRESS) != OK or failed
 		print("retargeted ", library.get_animation_list().size(), " clips for ", who)
 		scene.free()
@@ -135,3 +141,54 @@ func _retarget(source: Skeleton3D, player: AnimationPlayer, target: Skeleton3D, 
 					out.position_track_insert_key(hips_track, time, parent_basis.inverse() * (wanted - parent_origin))
 		library.add_animation(clip, out)
 	return library
+
+func _mocap(target: Skeleton3D, path: String, library: AnimationLibrary) -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MOCAP))
+	var names: Array = data.bones
+	var fps: float = data.fps
+	var from_of := {}
+	var align := {}
+	var children := {"Spine": "Spine1", "Spine1": "Spine2", "Spine2": "Neck", "Neck": "Head"}
+	for side: String in ["Left", "Right"]:
+		for pair in [["Shoulder", "Arm"], ["Arm", "ForeArm"], ["ForeArm", "Hand"], ["UpLeg", "Leg"], ["Leg", "Foot"], ["Foot", "ToeBase"]]:
+			children[side + pair[0]] = side + pair[1]
+	for i in names.size():
+		var t := target.find_bone(names[i])
+		assert(t >= 0, names[i])
+		from_of[t] = i
+		align[t] = Basis()
+		if data.aims.has(names[i]):
+			var have := (target.get_bone_global_rest(target.find_bone(children[names[i]])).origin - target.get_bone_global_rest(t).origin).normalized()
+			var aim: Array = data.aims[names[i]]
+			align[t] = Basis(Quaternion(have, Vector3(aim[0], aim[1], aim[2]).normalized()))
+	for side: String in ["Left", "Right"]:
+		align[target.find_bone(side + "Hand")] = align[target.find_bone(side + "ForeArm")]
+	var hips := target.find_bone("Hips")
+	var rest_hips := target.get_bone_global_rest(hips).origin
+	var scale := rest_hips.y / float(data.rest_hips)
+	for move: String in data.moves:
+		var frames: Array = data.moves[move]
+		var out := Animation.new()
+		out.length = (frames.size() - 1) / fps
+		var tracks := {}
+		for t in target.get_bone_count():
+			tracks[t] = out.add_track(Animation.TYPE_ROTATION_3D)
+			out.track_set_path(tracks[t], NodePath(path + ":" + target.get_bone_name(t)))
+		var hips_track := out.add_track(Animation.TYPE_POSITION_3D)
+		out.track_set_path(hips_track, NodePath(path + ":Hips"))
+		for f in frames.size():
+			var frame: Dictionary = frames[f]
+			var made: Array[Basis] = []
+			for t in target.get_bone_count():
+				var parent := target.get_bone_parent(t)
+				var above := Basis() if parent < 0 else made[parent]
+				var global := (above * target.get_bone_rest(t).basis).orthonormalized()
+				if from_of.has(t):
+					var q: Array = frame.q[from_of[t]]
+					global = (Basis(Quaternion(q[0], q[1], q[2], q[3]).normalized()) * (align[t] as Basis) * target.get_bone_global_rest(t).basis.orthonormalized()).orthonormalized()
+				made.append(global)
+				out.rotation_track_insert_key(tracks[t], f / fps, (above.inverse() * global).orthonormalized().get_rotation_quaternion())
+				if t == hips:
+					var parent_origin := Vector3.ZERO if parent < 0 else target.get_bone_global_rest(parent).origin
+					out.position_track_insert_key(hips_track, f / fps, above.inverse() * (Vector3(rest_hips.x, float(frame.h) * scale, rest_hips.z) - parent_origin))
+		library.add_animation("PK_" + move, out)

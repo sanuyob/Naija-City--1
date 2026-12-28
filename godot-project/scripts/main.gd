@@ -958,6 +958,7 @@ func _spawn_hud() -> void:
 	car.vehicle_disabled.connect(func(): hud.show_toast("VEHICLE DISABLED - ENGINE DAMAGED", 2.0))
 	player.player_died.connect(func(): hud.show_toast("RESPAWNING...", 3.0))
 	player.hit_confirmed.connect(hud.show_hit_marker)
+	player.trick_started.connect(hud.show_toast)
 	player.dry_fired.connect(hud.show_dry_fire)
 	player.combat_call.connect(func(text: String): hud.show_toast(text, 0.7))
 
