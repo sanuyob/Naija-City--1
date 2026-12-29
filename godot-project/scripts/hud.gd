@@ -148,7 +148,8 @@ func _on_looked(relative: Vector2) -> void:
 	if drone.deployed:
 		drone.add_look(-relative.x * 0.0042, -relative.y * 0.0032)
 	else:
-		player.add_look(-relative.x * 0.0045 * player.look_scale, -relative.y * 0.0032 * player.look_scale)
+		var turn := relative * LookSettings.BASE * Vector2(LookSettings.horizontal, LookSettings.vertical) * player.look_scale
+		player.add_look(-turn.x, -turn.y)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("drone"):

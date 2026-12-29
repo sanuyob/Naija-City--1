@@ -59,6 +59,9 @@ var _grip_offset := Basis()
 var _ready_weight := 1.0
 var _ready_target := 1.0
 var _aim_weight := 0.0
+## How far the aim may swing to one side of a standing body before it turns.
+const TURN_AT := 0.95
+var _turning := false
 var _aim_target := 0.0
 var _aim_yaw := 0.0
 var _aim_pitch := 0.0
@@ -525,8 +528,13 @@ func animate_motion(body: Node3D, velocity: Vector3, aim_yaw: float, pitch: floa
 				side = "strafe_l" if off > 0.0 else "strafe_r"
 				face = aim_yaw
 	elif aiming:
-		face = aim_yaw
-	body.rotation.y = lerp_angle(body.rotation.y, face, minf(1.0, delta * (16.0 if aiming else 10.0)))
+		# Standing, the chest and arms follow first. The feet only come round
+		# once the aim is well off to one side, and then all the way.
+		var off := absf(wrapf(aim_yaw - body.rotation.y, -PI, PI))
+		_turning = off > TURN_AT or _turning and off > 0.08
+		if _turning:
+			face = aim_yaw
+	body.rotation.y = lerp_angle(body.rotation.y, face, 1.0 - exp(-(14.0 if aiming else 10.0) * delta))
 	# Without the rifle a fighter stands guard.
 	var armed := gun.visible or _draw_delay > 0.0
 	var state := "idle" if armed else "guard"

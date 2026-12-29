@@ -18,3 +18,10 @@ class_name WeaponData
 ## Camera kick per shot, radians: up, and either side.
 @export var recoil_up := 0.006
 @export var recoil_side := 0.004
+## Rounds given by one press of FIRE when more than 1, and the gap between them.
+## fire_interval is then the rest after a burst.
+@export var burst := 1
+@export var burst_interval := 0.07
+## How quickly the view comes back from the kick, and the most it can climb.
+@export var recoil_recovery := 9.0
+@export var recoil_limit := 0.05

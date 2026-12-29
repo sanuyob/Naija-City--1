@@ -49,7 +49,7 @@ func _process(delta: float) -> void:
 	if player.is_driving:
 		if absf(wrapf(player.look_yaw - _last_yaw, -PI, PI)) > 0.002:
 			_swiped = 1.2
-		if _swiped <= 0.0:
+		if _swiped <= 0.0 and LookSettings.car_recentre:
 			var ahead := -car.global_basis.z
 			player.add_look(wrapf(atan2(-ahead.x, -ahead.z) - player.look_yaw, -PI, PI) * (1.0 - exp(-6.0 * delta)), 0.0)
 	_last_yaw = player.look_yaw

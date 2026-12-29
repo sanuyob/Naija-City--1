@@ -1,6 +1,6 @@
 extends Node
-## Free Fire style lock: while shooting, the camera holds the enemy under the
-## crosshair. Swipe away to break off and catch the next one.
+## Optional aim assist, off unless chosen in the pause menu: while shooting, the
+## camera eases towards the enemy under the crosshair. Swipe away to break off.
 
 var player: UrbanPlayer
 var target: RaiderAI
@@ -23,7 +23,7 @@ func _process(delta: float) -> void:
 	_drag = _drag * exp(-8.0 * delta) + moved
 	_skip_time -= delta
 	_hold = 0.5 if player.fire_down else _hold - delta
-	if _hold <= 0.0 or not player.controls_enabled or not player.is_alive or player.is_driving or player.scoped:
+	if not LookSettings.aim_assist or _hold <= 0.0 or not player.controls_enabled or not player.is_alive or player.is_driving or player.scoped:
 		target = null
 	else:
 		if target != null and (not is_instance_valid(target) or not _visible(target)):
@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 	# A crosshair already on the head is left there, not pulled to the chest.
 	if target != null and not _on_head(target):
 		var d := (target.chest_position() - _origin()).normalized()
-		var weight := 1.0 - exp(-20.0 * delta)
+		var weight := 1.0 - exp(-9.0 * delta)
 		# The finger still moves the view a little, so a swipe can break free.
 		player.add_look(wrapf(atan2(-d.x, -d.z) - player.look_yaw, -PI, PI) * weight, (asin(d.y) - player.look_pitch) * weight)
 	_last = Vector2(player.look_yaw, player.look_pitch)
