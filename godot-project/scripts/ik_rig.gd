@@ -25,7 +25,8 @@ const ARM := ["LeftArm", "LeftForeArm", "LeftHand"]
 const RIGHT_ARM := ["RightArm", "RightForeArm", "RightHand"]
 ## The clips in which the hands belong on a ledge or the top of an obstacle.
 const HANGING := ["Hang", "Shimmy_L", "Shimmy_R", "Ledge_Grab", "Lower", "Pull_Up",
-		"ClimbUp_1m", "ClimbUp_2m", "SafetyVault"]
+		"ClimbUp_1m", "ClimbUp_2m",
+		"PK_Muscle_Up", "PK_Wall_Climb_Run", "PK_Wall_Pop_Up"]
 ## Those in which the body hangs from the hands, so it moves to keep them there.
 const DANGLING := ["Hang", "Shimmy_L", "Shimmy_R", "Ledge_Grab", "Lower"]
 const WALL_RUNS := ["WallRun_L_Loop", "WallRun_R_Loop"]
@@ -75,6 +76,12 @@ var goals: Array[Goal] = [Goal.new(), Goal.new(), Goal.new(), Goal.new()]
 var _ledge_point := Vector3.ZERO
 var _ledge_into := Vector3.FORWARD
 var _ledge_want := 0.0
+## Hands set down on a spot, one by one: where, which way the fingers go, how
+## firmly, and how long since it was last asked for.
+var _set_at := [Vector3.ZERO, Vector3.ZERO]
+var _set_way := [Vector3.FORWARD, Vector3.FORWARD]
+var _set_want := [0.0, 0.0]
+var _set_time := [0.0, 0.0]
 ## Each of these counts down unless it is reported again.
 var _ledge_time := 0.0
 var _wall_time := 0.0
@@ -142,6 +149,14 @@ func hold_ledge(point: Vector3, into: Vector3, weight: float) -> void:
 	_ledge_into = Vector3(into.x, 0.0, into.z).normalized()
 	_ledge_want = weight
 	_ledge_time = 0.1
+
+## Told each frame by whoever is crossing something: put this hand (0 left,
+## 1 right) flat on this spot on top of it.
+func plant_hand(side: int, point: Vector3, way: Vector3, weight: float) -> void:
+	_set_at[side] = point
+	_set_way[side] = Vector3(way.x, 0.0, way.z).normalized()
+	_set_want[side] = weight
+	_set_time[side] = 0.1
 
 ## Told each frame of a wall run: the way into the wall.
 func run_wall(into: Vector3) -> void:
@@ -224,6 +239,7 @@ func _before(delta: float) -> void:
 	_strikes(delta, alive)
 	_wall(delta, alive)
 	_ledge(delta, alive)
+	_planted(delta, alive)
 	for i in 4:
 		_solve(i, delta)
 	_turn_head(delta)
@@ -470,6 +486,35 @@ func _ledge(delta: float, alive: bool) -> void:
 		goal.at = hit.position - _ledge_into * 0.1
 		goal.bend = Vector3.UP * 0.4 - _ledge_into
 		goal.turn = _basis(LEGS[i][2])
+
+## Hands flat on the top of an obstacle while the body goes over them.
+func _planted(delta: float, alive: bool) -> void:
+	var short := Vector3.ZERO
+	var firmest := 0.0
+	var wanting := 0
+	for i in 2:
+		_set_time[i] -= delta
+		if not alive or _set_time[i] <= 0.0 or _set_want[i] <= 0.0:
+			continue
+		var chain: Array = [ARM, RIGHT_ARM][i]
+		var out := -1.0 if i == 0 else 1.0
+		var fingers := _at(str(chain[2]) + "Middle1") - _at(chain[2])
+		var over: Vector3 = (_set_way[i] + Vector3.DOWN * 0.2).normalized()
+		var goal := goals[2 + i]
+		goal.weight = _set_want[i]
+		# The middle knuckle rests just above the surface, the wrist behind it.
+		goal.at = _set_at[i] + Vector3.UP * 0.035 - over * fingers.length()
+		goal.bend = -_set_way[i] + Vector3.DOWN * 0.3 + body.global_basis.x.normalized() * out * 0.7
+		goal.turn = Basis(Quaternion(fingers.normalized(), over)) * _basis(chain[2])
+		var reach := goal.at - _at(chain[0])
+		var excess := reach.length() - _length(chain) * 0.97
+		if excess > 0.0:
+			short += reach.normalized() * excess * goal.weight
+			wanting += 1
+		firmest = maxf(firmest, goal.weight)
+	# The body gives to the hands: hips dip or shift until the arms reach.
+	if wanting > 0 and firmest > 0.0:
+		_move_hips((short / wanting).limit_length(0.5))
 
 ## Hands one goal to its solver, fading in and out.
 func _solve(i: int, delta: float) -> void:

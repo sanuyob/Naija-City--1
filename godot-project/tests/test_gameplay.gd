@@ -118,6 +118,7 @@ func _run() -> void:
 	await test_removed_body()
 	await test_thirty_moves()
 	await test_hit_out_of_moves()
+	await test_hands()
 	await test_feedback()
 	await test_presentation()
 	await test_scope()
@@ -1966,3 +1967,90 @@ func test_hit_out_of_moves() -> void:
 			punched = enemy.global_position.distance_to(player.global_position) < 2.6 and enemy.fighter.state == "attack"
 			break
 	check(punched and player.health < 100, "a raider's own punch breaks a move", "health %d, raider %s" % [player.health, enemy.fighter.state])
+
+## How far each hand is from a place while the move named is under way, read
+## from the skeleton as drawn. gap: hand position -> metres from the surface.
+func watch_hands(move: String, from_u: Array, to_u: Array, gap: Callable) -> Array:
+	var log := [[], []]
+	var read := func():
+		if player.parkour.move != move:
+			return
+		var u := player.parkour.time / player.parkour.duration
+		for i in 2:
+			if u >= from_u[i] and u <= to_u[i]:
+				log[i].append(gap.call(bone_at(player, ["LeftHandMiddle1", "RightHandMiddle1"][i])))
+	player.visual.skeleton.skeleton_updated.connect(read)
+	await finish_move(player.parkour.trick)
+	player.visual.skeleton.skeleton_updated.disconnect(read)
+	return log
+
+func mean(values: Array) -> float:
+	var sum := 0.0
+	for value: float in values:
+		sum += value
+	return sum / maxf(values.size(), 1.0)
+
+func test_hands() -> void:
+	print("\n== Hands on what is being crossed ==")
+	for size: Array in [[0.9, 0.3], [1.2, 0.3], [0.9, 0.9]]:
+		await deck()
+		var height: float = size[0]
+		var depth: float = size[1]
+		obstacle(0.0, height, depth)
+		var top := func(hand: Vector3) -> float:
+			return hand.distance_to(Vector3(hand.x, DECK + height, clampf(hand.z, 0.0, depth)))
+		for name: String in Parkour.VAULTS:
+			var data: Dictionary = Parkour.VAULTS[name]
+			turn_of(name)
+			if float(data.run) > 0.0:
+				await run_and_jump(Vector3(0, DECK + 0.05, -7), -1.7)
+			else:
+				await start_at(Vector3(0, DECK + 0.05, -1.1))
+				await tap("jump")
+			var from_u := [9.0, 9.0]
+			var to_u := [0.0, 0.0]
+			for i in 2:
+				var key: String = ["left", "right"][i]
+				if data.has(key):
+					from_u[i] = data[key][0] + 0.08
+					to_u[i] = data[key][1]
+			var log := await watch_hands("vault", from_u, to_u, top)
+			var good := true
+			var said := ""
+			for i in 2:
+				if data.has(["left", "right"][i]):
+					good = good and log[i].size() > 3 and mean(log[i]) < 0.09
+					said += "%s %.0f cm (worst %.0f)  " % [["left", "right"][i], mean(log[i]) * 100.0, (log[i].max() if not log[i].is_empty() else 9.0) * 100.0]
+			check(good, "%s, %.1f high %.1f deep" % [name, height, depth], said)
+
+	await deck()
+	obstacle(0.0, 0.45, 0.3, 6.0)
+	block(Vector3(0, DECK + 1.35, 6.15), Vector3(6, 0.45, 0.3))
+	await run_and_jump(Vector3(0, DECK + 0.05, 1.0), 4.4)
+	var bar := Vector3(0, DECK + 1.575, 6.15)
+	var on_bar := func(hand: Vector3) -> float:
+		return hand.distance_to(Vector3(hand.x, bar.y, clampf(hand.z, 6.0, 6.3)))
+	var held := await watch_hands("underbar", [0.25, 0.25], [0.55, 0.55], on_bar)
+	check(mean(held[0]) < 0.12 and mean(held[1]) < 0.12 and held[0].size() > 3, "underbar, both hands on the bar",
+		"left %.0f cm, right %.0f cm" % [mean(held[0]) * 100.0, mean(held[1]) * 100.0])
+
+	for name: String in ["Running wall climb", "Wall pop-up", "Muscle-up"]:
+		await deck()
+		var height := 2.9 if name == "Muscle-up" else 2.1
+		obstacle(0.0, height, 3.0)
+		turn_of(name)
+		if name == "Running wall climb":
+			await run_and_jump(Vector3(0, DECK + 0.05, -6), -1.6)
+		else:
+			await start_at(Vector3(0, DECK + 0.05, -1.0))
+			await tap("jump")
+			if name == "Muscle-up":
+				await finish_move("Cat leap and wall catch")
+				await tap("jump")
+		var lip := func(hand: Vector3) -> float:
+			return hand.distance_to(Vector3(hand.x, DECK + height, clampf(hand.z, 0.0, 0.1)))
+		var move := "pull_up" if name == "Muscle-up" else "climb"
+		var span := [0.0, 0.2] if name == "Muscle-up" else [0.33, 0.52]
+		var on_lip := await watch_hands(move, [span[0], span[0]], [span[1], span[1]], lip)
+		check(mini(on_lip[0].size(), on_lip[1].size()) > 2 and minf(mean(on_lip[0]), mean(on_lip[1])) < 0.12, "%s, hands on the lip" % name,
+			"left %.0f cm, right %.0f cm" % [mean(on_lip[0]) * 100.0, mean(on_lip[1]) * 100.0])

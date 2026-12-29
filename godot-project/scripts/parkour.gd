@@ -15,18 +15,18 @@ const HANG_DROP := 1.65   # feet below the ledge
 const HANG_REACH := 0.43  # feet behind the wall face
 const MAX_CATCH := 3.25   # highest ledge a standing jump reaches
 
-## Vaults JUMP can pick from. run: least speed (m/s) needed. grip: when both
-## hands are on top of the obstacle.
+## Vaults JUMP can pick from. run: least speed (m/s) needed. left, right: when
+## that hand is on top of the obstacle, as it is in the clip.
 const VAULTS := {
-	"Safety vault": {"clip": "SafetyVault", "run": 0.0, "grip": [0.1, 0.65]},
-	"Speed vault": {"clip": "PK_Speed_Vault", "run": 2.5},
-	"Lazy vault": {"clip": "PK_Lazy_Vault", "run": 0.0},
-	"Kong vault": {"clip": "PK_Kong_Vault", "run": 2.5, "grip": [0.3, 0.55]},
-	"Thief vault": {"clip": "PK_Thief_Vault", "run": 0.0},
-	"Dash vault": {"clip": "PK_Dash_Vault", "run": 3.0},
-	"Reverse vault": {"clip": "PK_Reverse_Vault", "run": 0.0, "grip": [0.2, 0.6]},
-	"Turn vault": {"clip": "PK_Turn_Vault", "run": 0.0, "grip": [0.2, 0.55], "turns": true},
-	"Wall-spin vault": {"clip": "PK_Wall_Spin", "run": 0.0, "grip": [0.25, 0.65]},
+	"Safety vault": {"clip": "SafetyVault", "run": 0.0, "right": [0.14, 0.44]},
+	"Speed vault": {"clip": "PK_Speed_Vault", "run": 2.5, "left": [0.2, 0.52]},
+	"Lazy vault": {"clip": "PK_Lazy_Vault", "run": 0.0, "right": [0.24, 0.58]},
+	"Kong vault": {"clip": "PK_Kong_Vault", "run": 2.5, "left": [0.2, 0.52], "right": [0.2, 0.52]},
+	"Thief vault": {"clip": "PK_Thief_Vault", "run": 0.0, "right": [0.22, 0.47]},
+	"Dash vault": {"clip": "PK_Dash_Vault", "run": 3.0, "left": [0.4, 0.62], "right": [0.4, 0.62]},
+	"Reverse vault": {"clip": "PK_Reverse_Vault", "run": 0.0, "left": [0.2, 0.48], "right": [0.2, 0.48]},
+	"Turn vault": {"clip": "PK_Turn_Vault", "run": 0.0, "left": [0.2, 0.5], "right": [0.2, 0.5], "turns": true},
+	"Wall-spin vault": {"clip": "PK_Wall_Spin", "run": 0.0, "left": [0.2, 0.56], "right": [0.2, 0.48]},
 }
 ## Ways up a wall between chest and fingertip height.
 const CLIMBS := {
@@ -65,6 +65,9 @@ var _origin := Vector3.ZERO
 var _into := Vector3.FORWARD
 var _height := 0.0
 var _face_point := Vector3.ZERO
+## How far the top of the obstacle runs, and where each hand has been set down.
+var _depth := 0.0
+var _hands := [Vector3.INF, Vector3.INF]
 var _length := 0.0
 var _top := 0.0
 var _clip := ""
@@ -101,6 +104,29 @@ func found_face(height: float) -> Vector3:
 
 func _grip_top(point: Vector3, weight: float) -> void:
 	player.visual.ik.hold_ledge(point, _into, weight)
+
+## One hand down on top of the obstacle for its part of a vault. The spot is
+## chosen once, where the shoulder will be half way through, and then held, so
+## that the body travels over a hand that stays put.
+func _hand_on_top(side: int, window: Array, u: float) -> void:
+	var weight := smoothstep(window[0], window[0] + 0.08, u) * (1.0 - smoothstep(window[1], window[1] + 0.1, u))
+	if weight <= 0.0:
+		return
+	if _hands[side] == Vector3.INF:
+		var shoulder := player.visual.ik.bone_point(["LeftArm", "RightArm"][side])
+		var across := _into.cross(Vector3.UP)
+		var middle: float = (window[0] + window[1]) * 0.5
+		var along := (shoulder - _face_point).dot(_into) + _length * (middle - u)
+		var aside := clampf((shoulder - _face_point).dot(across), -0.4, 0.4)
+		var margin := minf(0.05, _depth * 0.5)
+		var spot := _face_point + _into * clampf(along, margin, maxf(margin, _depth - margin)) + across * aside
+		spot.y = _from.y + _height
+		# The top under the spot, should it not be quite level.
+		var top := _ray(spot + Vector3.UP * 0.3, spot + Vector3.DOWN * 0.3)
+		if not top.is_empty():
+			spot.y = top.position.y
+		_hands[side] = spot
+	player.visual.ik.plant_hand(side, _hands[side], _into, weight)
 
 # ------------------------------------------------------------------ sensing
 
@@ -266,6 +292,8 @@ func _start_vault(found: Dictionary) -> bool:
 	if ground > found.top - 0.4 or not fits(Vector3(landing.x, maxf(ground, player.global_position.y - 3.0), landing.z)):
 		return false
 	_height = found.height
+	_depth = found.depth
+	_hands = [Vector3.INF, Vector3.INF]
 	var run := _run_speed()
 	var name := _pick(VAULTS.keys().filter(func(n): return run >= float(VAULTS[n].run)))
 	_data = VAULTS[name]
@@ -325,6 +353,9 @@ func _start_underbar(direction: Vector3) -> bool:
 			return false
 		_into = into
 		_face_point = hit.position
+		var bar := _ray(hit.position + into * 0.05 + Vector3.UP * 0.5, hit.position + into * 0.05)
+		if not bar.is_empty():
+			_face_point.y = bar.position.y
 		_length = distance + 1.5
 		_data = {"clip": "PK_Underbar"}
 		_begin("underbar", 0.85)
@@ -614,9 +645,10 @@ func _advance(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			at.y = _from.y + sin(PI * u) * maxf(0.0, _height - 0.8)
 			player.global_position = at
 			_show(_data.clip, u)
-			if _data.has("grip"):
-				var window: Array = _data.grip
-				_grip_top(found_face(_height), smoothstep(window[0], window[0] + 0.12, u) * (1.0 - smoothstep(window[1], window[1] + 0.12, u)))
+			for side in 2:
+				var key: String = ["left", "right"][side]
+				if _data.has(key):
+					_hand_on_top(side, _data[key], u)
 			if u >= 1.0:
 				if _data.has("turns"):
 					# He comes down facing the way he came.
@@ -715,7 +747,11 @@ func _advance(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			var at := _from + _into * _length * u
 			player.global_position = at
 			_show(_data.clip, u)
-			_grip_top(_face_point, smoothstep(0.1, 0.25, u) * (1.0 - smoothstep(0.55, 0.7, u)))
+			var held := smoothstep(0.08, 0.2, u) * (1.0 - smoothstep(0.58, 0.7, u))
+			if held > 0.0:
+				for side in 2:
+					var across := _into.cross(Vector3.UP) * (-0.2 if side == 0 else 0.2)
+					player.visual.ik.plant_hand(side, _face_point + _into * 0.05 + across, _into, held)
 			if u >= 1.0:
 				_finish(4.0)
 		"slide":
