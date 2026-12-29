@@ -5,6 +5,21 @@ extends RefCounted
 ## tumbled about the hips. Body space: metres, x right, y up, z forwards.
 ## flip: degrees somersaulting forwards. spin: degrees turning to the right.
 ## tilt: degrees cartwheeling to the right.
+##
+## The keys say where the hands, feet and hips go. Everything else is added on
+## top so that the body moves as one: captured running into the move and a
+## captured landing out of it, a curve through the whole spine, shoulders that
+## follow the arms, a head that watches where he is going, arms that trail a
+## little, toes that point in the air and fingers that open and close.
+
+## The capture whose first strides and last landing are spliced on.
+const CAPTURED := "PK_Gap_Jump"
+const RUN_IN := 0.17
+const LAND_FROM := 0.76
+## How far behind the body the arms follow, as a share of the move.
+const TRAIL := 0.022
+## Moves that end standing, on a ledge or turned about: no running landing.
+const SETTLING := ["Muscle_Up", "Wall_Climb_Run", "Wall_Pop_Up", "Turn_Vault"]
 
 const STAND := {
 	"hip": Vector3.ZERO, "flip": 0.0, "spin": 0.0, "tilt": 0.0, "pitch": 4.0,
@@ -16,6 +31,9 @@ const STAND := {
 
 var author: RefCounted
 var base: Array[Transform3D]
+var captured: Animation
+## Per side, the finger bones and the axis that curls each towards the palm.
+var _curl_axes := {}
 
 func _init(owner: RefCounted) -> void:
 	author = owner
@@ -37,8 +55,13 @@ func _values(keys: Array, u: float) -> Dictionary:
 		var b: Variant = keys[i][1][name]
 		var c: Variant = keys[i + 1][1][name]
 		var d: Variant = keys[mini(i + 2, keys.size() - 1)][1][name]
-		var m0: Variant = (c - a) * 0.5
-		var m1: Variant = (d - b) * 0.5
+		# Tangents allow for the keys being unevenly spaced, so that the speed
+		# does not jump from one key to the next.
+		var span: float = keys[i + 1][0] - keys[i][0]
+		var before: float = keys[i + 1][0] - keys[maxi(i - 1, 0)][0]
+		var after: float = keys[mini(i + 2, keys.size() - 1)][0] - keys[i][0]
+		var m0: Variant = (c - a) * (span / maxf(before, 0.001))
+		var m1: Variant = (d - b) * (span / maxf(after, 0.001))
 		var t2 := t * t
 		var t3 := t2 * t
 		out[name] = b * (2.0 * t3 - 3.0 * t2 + 1.0) + m0 * (t3 - 2.0 * t2 + t) + c * (-2.0 * t3 + 3.0 * t2) + m1 * (t3 - t2)
@@ -52,24 +75,137 @@ func _turn(pose: Array[Transform3D], bone_name: String, turn: Basis) -> void:
 
 func _frame(u: float, keys: Array) -> Array[Transform3D]:
 	var v := _values(keys, u)
+	# Arms arrive a moment after the body that throws them.
+	var trail := _values(keys, clampf(u - TRAIL * sin(PI * u), 0.0, 1.0))
 	var pose := base.duplicate()
 	author._shift_hips(pose, v.hip)
-	# The models face +Z with their own right on -X.
-	_turn(pose, "Spine", Basis(Vector3.RIGHT, deg_to_rad(float(v.pitch))))
+	var rh: Vector3 = trail.rh
+	var lh: Vector3 = trail.lh
+	# How tightly he is curled: knees brought up towards the chest.
+	var knees := clampf(((v.rf.y + v.lf.y) * 0.5 - v.hip.y - 0.25) / 0.5, 0.0, 1.0)
+	_spine(pose, float(v.pitch) + 26.0 * knees, rh, lh)
 	for leg: Array in [["Right", v.rf, v.rk], ["Left", v.lf, v.lk]]:
 		var s: String = leg[0]
 		author._reach(pose, [s + "UpLeg", s + "Leg", s + "Foot"], leg[1], leg[2])
-	for arm: Array in [["Right", v.rh, v.rp], ["Left", v.lh, v.lp]]:
+		# Toes point once the foot is off the ground.
+		var off := clampf((leg[1].y - v.hip.y - 0.16) / 0.35, 0.0, 1.0)
+		_bend(pose, s + "Foot", Vector3.RIGHT, 34.0 * off)
+		_bend(pose, s + "ToeBase", Vector3.RIGHT, 12.0 * off)
+	for arm: Array in [["Right", rh, v.rp, 1.0], ["Left", lh, v.lp, -1.0]]:
 		var s: String = arm[0]
-		author._reach(pose, [s + "Arm", s + "ForeArm", s + "Hand"], arm[1], arm[2])
-	var tumble := Basis(Vector3.UP, deg_to_rad(-float(v.spin))) \
+		var hand: Vector3 = arm[1]
+		# A raised or far-reaching arm takes the shoulder with it.
+		var up := clampf((hand.y - 1.15) / 0.65, 0.0, 1.0)
+		var out := clampf((hand.z - 0.2) / 0.45, 0.0, 1.0)
+		_bend(pose, s + "Shoulder", Vector3.BACK, 22.0 * up * arm[3])
+		_bend(pose, s + "Shoulder", Vector3.UP, -14.0 * out * arm[3])
+		author._reach(pose, [s + "Arm", s + "ForeArm", s + "Hand"], hand, arm[2])
+		# A hand down by the hips is bearing weight: the wrist cocks back.
+		var bearing := clampf((1.0 - hand.y + v.hip.y) / 0.3, 0.0, 1.0)
+		_bend(pose, s + "Hand", Vector3.RIGHT, -38.0 * bearing)
+		_fingers(pose, s, lerpf(lerpf(22.0, 58.0, knees), 6.0, maxf(bearing, up)))
+	var tumble := _tumble(v)
+	_turn(pose, "Hips", tumble)
+	_head(pose, tumble, float(v.flip), float(v.pitch), knees)
+	return pose
+
+func _tumble(v: Dictionary) -> Basis:
+	return Basis(Vector3.UP, deg_to_rad(-float(v.spin))) \
 		* Basis(Vector3.BACK, deg_to_rad(float(v.tilt))) \
 		* Basis(Vector3.RIGHT, deg_to_rad(float(v.flip)))
-	_turn(pose, "Hips", tumble)
+
+## Turns one bone about a body-space axis.
+func _bend(pose: Array[Transform3D], bone_name: String, axis: Vector3, degrees: float) -> void:
+	if absf(degrees) > 0.5:
+		_turn(pose, bone_name, Basis(axis, deg_to_rad(degrees)))
+
+## The lean is shared out along the back, so it curves instead of hinging; the
+## chest turns after the leading hand and tips towards the higher one.
+func _spine(pose: Array[Transform3D], lean: float, rh: Vector3, lh: Vector3) -> void:
+	var twist := clampf((rh.z - lh.z) * 26.0, -22.0, 22.0)
+	var side := clampf((rh.y - lh.y) * 16.0, -14.0, 14.0)
+	for part: Array in [["Spine", 0.45], ["Spine1", 0.33], ["Spine2", 0.28]]:
+		var share: float = part[1]
+		_bend(pose, part[0], Vector3.RIGHT, lean * share)
+		_bend(pose, part[0], Vector3.UP, twist * share)
+		_bend(pose, part[0], Vector3.BACK, side * share)
+
+## The eyes stay on where he is going while the body leans or rolls under them;
+## in a somersault the chin tucks first and the head spots the landing last.
+func _head(pose: Array[Transform3D], tumble: Basis, flip: float, pitch: float, knees: float) -> void:
+	var over := absf(flip)
+	if over > 40.0 and over < 320.0:
+		var tuck := 34.0 * knees * (1.0 if flip > 0.0 else -0.7)
+		_bend(pose, "Neck", tumble * Vector3.RIGHT, tuck * 0.5)
+		_bend(pose, "Head", tumble * Vector3.RIGHT, tuck * 0.5)
+		return
+	# Undo most of the lean, less when he is turned far from the way ahead.
+	var back := -clampf(pitch * 0.7 + 16.0 * knees, -20.0, 42.0)
+	_bend(pose, "Neck", tumble * Vector3.RIGHT, back * 0.45)
+	_bend(pose, "Head", tumble * Vector3.RIGHT, back * 0.55)
+	var ahead := tumble * Vector3.BACK * -1.0
+	var away := atan2(ahead.x, ahead.z)
+	var yaw := rad_to_deg(clampf(-away, -0.95, 0.95)) if absf(away) < 2.4 else 0.0
+	_bend(pose, "Neck", Vector3.UP, yaw * 0.4)
+	_bend(pose, "Head", Vector3.UP, yaw * 0.6)
+
+## Curls the four fingers, and the thumb a little, by so many degrees a joint.
+func _fingers(pose: Array[Transform3D], side: String, curl: float) -> void:
+	for entry: Array in _curl_axes[side]:
+		var bone: int = entry[0]
+		pose[bone].basis = (pose[bone].basis * Basis(entry[1], deg_to_rad(curl * entry[2]))).orthonormalized()
+
+## Finds, once, the axis in each finger bone's own space that closes the hand:
+## across the knuckles, signed so that the tip goes towards the thumb.
+func _find_curls() -> void:
+	var rest: Array[Transform3D] = []
+	for i in author.skeleton.get_bone_count():
+		rest.append(author.skeleton.get_bone_rest(i))
+	var at := func(name: String) -> Vector3: return author._global(rest, author._bone(name)).origin
+	for side: String in ["Left", "Right"]:
+		var hand := side + "Hand"
+		var across: Vector3 = (at.call(hand + "Pinky1") - at.call(hand + "Index1")).normalized()
+		var along: Vector3 = (at.call(hand + "Middle1") - at.call(hand)).normalized()
+		var palm := across.cross(along).normalized()
+		if palm.dot(at.call(hand + "Thumb3") - at.call(hand + "Middle1")) < 0.0:
+			palm = -palm
+		var axis := along.cross(palm).normalized()
+		var list: Array = []
+		for finger: String in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+			for joint in [1, 2, 3]:
+				var bone: int = author._bone("%s%s%d" % [hand, finger, joint])
+				var local: Vector3 = author._global(rest, bone).basis.orthonormalized().inverse() * axis
+				list.append([bone, local.normalized(), 0.35 if finger == "Thumb" else 1.0])
+		_curl_axes[side] = list
+
+## The pose part way between two, bone by bone.
+func _mix(a: Array[Transform3D], b: Array[Transform3D], weight: float) -> Array[Transform3D]:
+	var out := a.duplicate()
+	for i in out.size():
+		var turn := a[i].basis.orthonormalized().get_rotation_quaternion().slerp(b[i].basis.orthonormalized().get_rotation_quaternion(), weight)
+		out[i] = Transform3D(Basis(turn), a[i].origin.lerp(b[i].origin, weight))
+	return out
+
+## A keyed frame with the captured strides and landing eased on to its ends.
+func _spliced(u: float, keys: Array, run_in: bool, landing: bool) -> Array[Transform3D]:
+	var pose := _frame(u, keys)
+	if run_in and u < RUN_IN:
+		var running: Array[Transform3D] = author._sample(captured, captured.length * 0.14 * u / RUN_IN)
+		pose = _mix(running, pose, smoothstep(0.0, RUN_IN, u))
+	if landing and u > LAND_FROM:
+		var share := (u - LAND_FROM) / (1.0 - LAND_FROM)
+		var down: Array[Transform3D] = author._sample(captured, captured.length * lerpf(0.74, 0.999, share))
+		# Facing the way the move ends.
+		var end: Dictionary = keys[-1][1]
+		_turn(down, "Hips", Basis(Vector3.UP, deg_to_rad(-float(end.spin))))
+		pose = _mix(pose, down, smoothstep(0.0, 0.6, share))
 	return pose
 
 func _clip(name: String, seconds: float, keys: Array) -> void:
-	author._bake("PK_" + name, seconds, false, _frame.bind(keys))
+	var run_in: bool = keys[0][1].rf == Vector3(0.11, 0.16, 0.38)
+	var last: Dictionary = keys[-1][1]
+	var landing: bool = last.hip == Vector3(0, -0.24, 0) and name not in SETTLING
+	author._bake("PK_" + name, seconds, false, _spliced.bind(keys, run_in, landing))
 
 # Parts shared by several moves.
 func _run_in(at := 0.0) -> Array:
@@ -93,6 +229,8 @@ func _tuck(at: float, hip_y: float, extra := {}) -> Array:
 
 func build() -> void:
 	base = author._base("Idle")
+	captured = author.library.get_animation(CAPTURED)
+	_find_curls()
 
 	# One hand down, both legs swung past it to the side.
 	_clip("Speed_Vault", 0.75, [_run_in(),
