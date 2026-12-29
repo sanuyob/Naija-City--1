@@ -531,9 +531,13 @@ func receive(attacker: Fighter, strike: Dictionary, amount: int) -> String:
 		release()
 	slowed = maxf(slowed, float(strike.get("slow", 0.0)))
 	_shove = float(strike.get("push", 0.0)) * 2.0
+	var was := state
 	hurt.call(amount, from)
 	if health_left.call() <= 0:
 		return "down"
+	# Being hit has already put him down or staggered him: caught mid-move.
+	if was == "" and state != "":
+		return "down" if state == "down" else "hit"
 	if strike.react == "down":
 		_force = (130.0 if strike.clip == "Melee_Uppercut" else 100.0) + float(strike.get("push", 0.0)) * 20.0
 		_down(_direction)
@@ -564,6 +568,16 @@ func knockdown(from: Vector3, force := 150.0) -> void:
 	away.y = 0.0
 	_force = force
 	_down(away.normalized())
+
+## Knocked a step off balance without going down.
+func stumble(away: Vector3) -> void:
+	_direction = away
+	_queued = ""
+	_shove = 0.6
+	_enter("hit", 0.55, "Stagger")
+	# Set before the clock starts: no extra hurt for backing into something.
+	_struck = true
+	visual.jolt(away * 45.0 + Vector3.UP * 8.0)
 
 func _broken(seconds: float) -> void:
 	_queued = ""

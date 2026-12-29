@@ -53,6 +53,10 @@ var _kick_spent := false
 var fighter: Fighter
 var touch_slide := false
 var parkour: Parkour
+## A single hit this hard takes him off his feet wherever he is.
+const HEAVY_HIT := 16
+## Highest point since being knocked out of a move; -INF when not falling.
+var _knock_peak := -INF
 ## Zip lines in the level: [start, end] pairs.
 var zip_lines: Array = []
 var vehicle: UrbanCoupe
@@ -112,6 +116,7 @@ func _ready() -> void:
 	fighter.hurt = take_damage
 	fighter.landed.connect(show_blow)
 	reset_fall()
+	_knock_peak = -INF
 	health_changed.emit(health, max_health)
 	ammo_changed.emit(ammo, reserve_ammo)
 
@@ -228,6 +233,8 @@ func _physics_process(delta: float) -> void:
 	drop_pressed = _fight_input(delta, direction * strength, drop_pressed, sprinting_input(strength))
 	if fighter.busy():
 		fighter.update(delta)
+		if _knock_peak > -INF:
+			_land_knocked()
 		_raise_time = 0.0
 		reset_fall()
 		_follow_camera(minf(1.0, delta * 14.0))
@@ -652,13 +659,19 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, _hit_po
 	health = maxi(0, health - amount)
 	health_changed.emit(health, max_health)
 	if health > 0:
+		if parkour.active() and attacker_position != Vector3.ZERO:
+			_knocked_out_of_move(attacker_position, amount)
+			return
 		if not fighter.busy():
 			visual.hit(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF)
 		return
 	if is_driving:
 		exit_vehicle()
 	is_alive = false
-	parkour.cancel()
+	if parkour.active():
+		# Shot dead part way over something: the body goes on as it was going.
+		velocity = parkour.knock_out(true).velocity
+	_knock_peak = -INF
 	fighter.reset()
 	Engine.time_scale = 1.0
 	fire_down = false
@@ -666,6 +679,36 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, _hit_po
 	_respawn_timer = 4.5
 	visual.die(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF, _hit_point)
 	player_died.emit()
+
+## Hit part way through a parkour move: the move is lost, and he stumbles or
+## is taken off his feet, carrying on the way he was going.
+func _knocked_out_of_move(from: Vector3, amount: int) -> void:
+	var out := parkour.knock_out(amount >= HEAVY_HIT)
+	velocity = out.velocity
+	var away := global_position - from
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.05 else global_basis.z
+	_shake = maxf(_shake, 0.12)
+	if out.fall:
+		fighter.knockdown(global_position - away, 110.0 + minf(amount, 30) * 2.0)
+		# He drops where he was, often against what he was on: no second hurt
+		# for being driven into it.
+		fighter._struck = true
+		_knock_peak = global_position.y
+		combat_call.emit("KNOCKED OFF" if out.high > 1.0 else "KNOCKED DOWN")
+	else:
+		fighter.stumble(away)
+		combat_call.emit("STUMBLED")
+
+## The hurt from coming down after being knocked off something high.
+func _land_knocked() -> void:
+	_knock_peak = maxf(_knock_peak, global_position.y)
+	if not is_on_floor():
+		return
+	var fall := _knock_peak - global_position.y
+	_knock_peak = -INF
+	if fall > 3.0:
+		take_damage(int((fall - 3.0) * 24.0))
 
 func _respawn() -> void:
 	is_alive = true

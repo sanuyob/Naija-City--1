@@ -534,7 +534,7 @@ func _brawl(distance: float) -> Vector3:
 			return Vector3.ZERO
 		if distance < 4.0:
 			return toward * move_speed
-	if target.fighter.untouchable() or target.parkour.active():
+	if target.fighter.untouchable():
 		return Vector3.ZERO
 	if is_boss:
 		if _try_vault(offset, false):

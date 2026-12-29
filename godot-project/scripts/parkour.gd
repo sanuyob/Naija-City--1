@@ -77,6 +77,8 @@ var _zip_t := 0.0
 var _shimmy_phase := 0.0
 var cooldown := 0.0
 var wall_run_used := false
+## How the body is travelling under the move, for when a hit breaks it.
+var motion := Vector3.ZERO
 
 func _init(owner: UrbanPlayer) -> void:
 	player = owner
@@ -232,6 +234,7 @@ func _begin(name: String, seconds: float) -> void:
 	time = 0.0
 	duration = seconds
 	_from = player.global_position
+	motion = Vector3.ZERO
 	player.velocity = Vector3.ZERO
 	player.cancel_weapon()
 
@@ -531,6 +534,46 @@ func cancel() -> void:
 	player.visual.end_pose()
 	cooldown = 0.35
 
+## A blow or a bullet breaks the move. Returns how fast the body was going and
+## whether it is enough to take him off his feet.
+func knock_out(heavy: bool) -> Dictionary:
+	if move == "":
+		return {}
+	var broken := move
+	var feet := player.global_position
+	var ground := _ground_below(feet)
+	var high := maxf(0.0, feet.y - ground) if ground > -INF else 10.0
+	var going := motion.limit_length(7.0)
+	going.y = clampf(going.y, -6.0, 2.0)
+	# A jump that has not been carried by the parkour keeps its own speed.
+	if broken in ["leap", "slide", "roll"]:
+		going = player.velocity
+	var landing := _from + _into * _length if broken != "vault" else _origin + _into * _length
+	var start := _from
+	cancel()
+	_stand_clear(start, landing)
+	var off_feet := heavy or high > 0.3 or broken not in ["step", "climb", "pull_up"]
+	return {"fall": off_feet, "velocity": going, "high": high}
+
+## Cut off half way over something, a standing body may be inside it. Moves to
+## the nearest place it fits: up on top, on towards the landing, or back.
+func _stand_clear(start: Vector3, landing: Vector3) -> void:
+	var at := player.global_position
+	if fits(at):
+		return
+	var options: Array[Vector3] = []
+	for up: float in [0.15, 0.3, 0.5, 0.7, 0.95, 1.2, 1.5]:
+		options.append(at + Vector3.UP * up)
+	for share: float in [0.2, 0.4, 0.6, 0.8, 1.0]:
+		options.append(at.lerp(start, share))
+		options.append(at.lerp(Vector3(landing.x, at.y, landing.z), share))
+	options.sort_custom(func(a, b): return at.distance_squared_to(a) < at.distance_squared_to(b))
+	for option in options:
+		if fits(option):
+			player.global_position = option
+			return
+	player.global_position = start
+
 ## Leaving a move: stand on the floor again, keeping some momentum.
 func _finish(momentum := 0.0) -> void:
 	var direction := _into
@@ -550,6 +593,11 @@ func _show(clip: String, u: float) -> void:
 
 ## input: the stick relative to the camera, in world space.
 func update(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
+	var was := player.global_position
+	_advance(delta, input, jump, drop)
+	motion = (player.global_position - was) / maxf(delta, 0.001)
+
+func _advance(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 	time += delta
 	var u := clampf(time / maxf(duration, 0.01), 0.0, 1.0)
 	var settle := smoothstep(0.0, 0.25, u)

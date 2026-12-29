@@ -117,6 +117,7 @@ func _run() -> void:
 	await test_floored_target()
 	await test_removed_body()
 	await test_thirty_moves()
+	await test_hit_out_of_moves()
 	await test_feedback()
 	await test_presentation()
 	await test_scope()
@@ -1851,3 +1852,117 @@ func test_thirty_moves() -> void:
 	await tap("jump")
 	await frames(4)
 	check(not player.parkour.active(), "boxed in by walls, JUMP is only a jump", player.parkour.trick)
+
+## A round from 4 m to one side, at the chest of wherever he is now.
+func shoot_player(damage := 7, side := 4.0) -> void:
+	var chest := player.global_position + Vector3.UP * (0.5 if player.parkour.move in ["underbar", "slide"] else 1.1)
+	var from := chest + Vector3(side, 0, 0)
+	Projectile.fire(game, from, chest - from, 120.0, damage, Projectile.WORLD | Projectile.PLAYER, game.enemies[1], Color.RED)
+
+## After a hit: what happened in the next half second, then whether he is on
+## his feet again, in the clear, within seven seconds.
+func recover() -> Dictionary:
+	var seen := {"states": {}, "rag": false, "clear": false, "up": false, "low": INF}
+	for i in 420:
+		await frames(1)
+		if player.fighter.state != "":
+			seen.states[player.fighter.state] = true
+		seen.rag = seen.rag or player.visual.ragdoll.active
+		seen.low = minf(seen.low, player.global_position.y - DECK)
+		if i > 20 and player.fighter.state == "" and player.is_on_floor():
+			seen.up = true
+			break
+	await frames(10)
+	seen.clear = player.parkour.fits(player.global_position + Vector3.UP * 0.02)
+	return seen
+
+func hit_case(label: String, wait: int, move: String, state: String, height := 0.0, side := 4.0) -> void:
+	await frames(wait)
+	var was := player.parkour.move
+	var health := player.health
+	shoot_player(7, side)
+	await frames(4)
+	var broken := not player.parkour.active()
+	var struck := player.fighter.state
+	var seen := await recover()
+	check(was == move and player.health < health and broken and struck == state and player.health == health - 7 and seen.up and seen.clear and seen.low > -0.3
+			and absf(player.global_position.y - DECK - height) < 0.25,
+		label, "%s -> %s%s, health %d, ends %.2f m up" % [was, struck, " (ragdoll)" if seen.rag else "", player.health, player.global_position.y - DECK])
+
+func test_hit_out_of_moves() -> void:
+	print("\n== Hit in the middle of a move ==")
+	await deck()
+	obstacle(0.0, 0.9, 0.3)
+	turn_of("Speed vault")
+	await run_and_jump(Vector3(0, DECK + 0.05, -7), -1.7)
+	await hit_case("a bullet knocks him out of a vault", 18, "vault", "down", minf(0.0, 0.0))
+
+	turn_of("Safety vault")
+	await start_at(Vector3(0, DECK + 0.05, -1.1))
+	await tap("jump")
+	await hit_case("and out of a standing vault", 20, "vault", "down")
+
+	await deck()
+	obstacle(0.0, 0.45, 0.3, 6.0)
+	block(Vector3(0, DECK + 1.35, 6.15), Vector3(6, 0.45, 0.3))
+	await run_and_jump(Vector3(0, DECK + 0.05, 1.0), 4.4)
+	await hit_case("under a bar he is not left inside it", 22, "underbar", "down")
+	check(is_equal_approx((player._collision.shape as CapsuleShape3D).height, 1.82), "and stands at full height again")
+
+	await deck()
+	obstacle(0.0, 2.9, 3.0)
+	await start_at(Vector3(0, DECK + 0.05, -1.0))
+	await tap("jump")
+	await finish_move("Cat leap and wall catch")
+	check(player.parkour.hanging(), "hanging from the ledge")
+	await hit_case("shot off a ledge, he falls to the ground", 1, "hang", "down")
+
+	await deck()
+	block(Vector3(1.2, DECK + 2.0, 0), Vector3(0.5, 4, 16))
+	turn_of("Wall run")
+	await run_and_jump(Vector3(0.2, DECK + 0.05, -7), -3.0)
+	touch(0, Vector2.ZERO, false)
+	player.sprint_toggle = false
+	await hit_case("shot off a wall run", 12, "wall_run", "down", 0.0, -4.0)
+
+	await deck()
+	await run_and_jump(Vector3(0, DECK + 0.05, -14), -9.0)
+	touch(0, Vector2.ZERO, false)
+	player.sprint_toggle = false
+	await hit_case("shot out of a flip", 15, "aerial", "down")
+
+	await deck()
+	obstacle(0.0, 0.45, 2.0)
+	await start_at(Vector3(0, DECK + 0.05, -0.8))
+	await tap("jump")
+	await hit_case("a low slow step only costs his balance", 2, "step", "hit")
+
+	# Shot dead half way over: the move ends with him.
+	await deck()
+	obstacle(0.0, 0.9, 0.3)
+	turn_of("Safety vault")
+	await start_at(Vector3(0, DECK + 0.05, -1.1))
+	await tap("jump")
+	await frames(20)
+	player.health = 5
+	shoot_player()
+	await frames(10)
+	check(not player.is_alive and not player.parkour.active(), "shot dead mid-vault ends the move")
+
+	# A raider within reach now swings at someone who is mid-move.
+	await load_game()
+	park_others(0)
+	await start_at(Vector3(5, 0.05, 2.0))
+	var enemy := place_enemy(0, Vector3(5, 0.05, 0.6), PI)
+	enemy.process_mode = Node.PROCESS_MODE_INHERIT
+	player.parkour._into = Vector3.BACK
+	player.parkour._length = 0.0
+	player.parkour._height = 0.0
+	player.parkour._begin("step", 30.0)
+	var punched := false
+	for i in 360:
+		await frames(1)
+		if not player.parkour.active():
+			punched = enemy.global_position.distance_to(player.global_position) < 2.6 and enemy.fighter.state == "attack"
+			break
+	check(punched and player.health < 100, "a raider's own punch breaks a move", "health %d, raider %s" % [player.health, enemy.fighter.state])
