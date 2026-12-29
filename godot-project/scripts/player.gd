@@ -14,7 +14,7 @@ signal trick_started(name: String)
 ## Words for the HUD: PARRY, COUNTER, GUARD BROKEN...
 signal combat_call(text: String)
 
-const PITCH_LIMIT := Vector2(-0.75, 0.62)
+const PITCH_LIMIT := Vector2(-1.15, 1.05)
 
 @export var walk_speed := 1.7
 @export var jog_speed := 4.4
@@ -62,7 +62,6 @@ var zip_lines: Array = []
 var vehicle: UrbanCoupe
 var visual: CharacterVisual
 var camera_pivot: Node3D
-var camera_arm: SpringArm3D
 var camera: Camera3D
 var look_yaw := 0.0
 var look_pitch := -0.08
@@ -70,8 +69,12 @@ var shots_fired := 0
 ## Looking through the scope, and how much that slows the view turning.
 var scoped := false
 var look_scale := 1.0
-## Recoil still to be given back.
-var _recoil_debt := Vector2.ZERO
+## Where the gun's kick has thrown the view (yaw, pitch). It dies away by
+## itself and never changes where the player chose to look.
+var view_recoil := Vector2.ZERO
+## Sighting down the weapon (AIM or SCOPE); set by the camera.
+var ads := false
+var _burst_left := 0
 
 ## This press has had its shot (single-shot weapons), or its dry click.
 var _press_used := false
@@ -120,33 +123,21 @@ func _ready() -> void:
 	health_changed.emit(health, max_health)
 	ammo_changed.emit(ammo, reserve_ammo)
 
+## The camera itself; where it is put each frame is camera_rig.gd's business.
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
 	camera_pivot.top_level = true
 	add_child(camera_pivot)
-	camera_arm = SpringArm3D.new()
-	var probe := SphereShape3D.new()
-	probe.radius = 0.2
-	camera_arm.shape = probe
-	camera_arm.collision_mask = Projectile.WORLD
-	camera_arm.spring_length = 3.4
-	camera_pivot.add_child(camera_arm)
 	camera = Camera3D.new()
 	camera.name = "PlayerCamera"
-	camera.fov = 66.0
+	camera.top_level = true
+	camera.fov = 68.0
 	camera.near = 0.08
 	camera.far = 230.0
-	camera.h_offset = 0.65
-	camera.v_offset = 0.18
 	camera.current = true
-	camera_arm.add_child(camera)
-	_follow_camera(1.0)
-
-func _follow_camera(weight: float) -> void:
-	var anchor := global_position + Vector3.UP * (2.1 if is_driving else 1.55)
-	camera_pivot.global_position = camera_pivot.global_position.lerp(anchor, weight)
-	camera_pivot.global_rotation = Vector3(look_pitch, look_yaw, 0.0)
+	camera_pivot.add_child(camera)
+	camera.global_position = global_position + Vector3(0.55, 1.67, 2.3)
 
 func add_look(yaw_delta: float, pitch_delta: float) -> void:
 	look_yaw = wrapf(look_yaw + yaw_delta, -PI, PI)
@@ -174,13 +165,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		add_look(-event.relative.x * mouse_sensitivity * look_scale, -event.relative.y * mouse_sensitivity * 0.75 * look_scale)
 
 func _physics_process(delta: float) -> void:
-	_shot_timer = maxf(0.0, _shot_timer - delta)
+	# Counted a little past zero, so that the part of a tick left over goes to
+	# the next shot and the rate of fire is exactly the weapon's.
+	_shot_timer = maxf(-delta, _shot_timer - delta)
 	_fire_buffer = maxf(0.0, _fire_buffer - delta)
 	_aim_hold = maxf(0.0, _aim_hold - delta)
-	# The view settles back to where it was aimed.
-	var back := _recoil_debt * (1.0 - exp(-10.0 * delta))
-	_recoil_debt -= back
-	add_look(-back.x, -back.y)
 	if _reload_timer > 0.0:
 		_reload_timer -= delta
 		if _reload_timer <= 0.0:
@@ -190,7 +179,6 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, deceleration * delta)
 		velocity.y -= 18.0 * delta
 		move_and_slide()
-		_follow_camera(minf(1.0, delta * 8.0))
 		_respawn_timer -= delta
 		if _respawn_timer <= 0.0:
 			_respawn()
@@ -203,7 +191,6 @@ func _physics_process(delta: float) -> void:
 			reload_weapon()
 	if is_driving:
 		_drive()
-		_follow_camera(minf(1.0, delta * 14.0))
 		return
 
 	var input := Vector2.ZERO
@@ -226,7 +213,6 @@ func _physics_process(delta: float) -> void:
 		grapple_tap = false
 		disarm_tap = false
 		_raise_time = 0.0
-		_follow_camera(minf(1.0, delta * 12.0))
 		return
 	fighter.tick(delta)
 	_shake_camera(delta)
@@ -237,9 +223,8 @@ func _physics_process(delta: float) -> void:
 			_land_knocked()
 		_raise_time = 0.0
 		reset_fall()
-		_follow_camera(minf(1.0, delta * 14.0))
 		return
-	var aiming := controls_enabled and (fire_down or _fire_buffer > 0.0 or _aim_hold > 0.0) and _reload_timer <= 0.0
+	var aiming := controls_enabled and (fire_down or _fire_buffer > 0.0 or _aim_hold > 0.0 or ads) and _reload_timer <= 0.0
 	var sprinting := strength > 0.9 and not aiming and (Input.is_key_pressed(KEY_SHIFT) or sprint_toggle)
 	var speed := 0.0
 	if strength > 0.12:
@@ -276,28 +261,39 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if _check_landing():
 		return
-	# Where the crosshair is now, as last drawn: raising the weapon moves the
-	# camera, and the shot must not move with it.
-	var sighted := aim_point() if (fire_down or _fire_buffer > 0.0) and _shot_timer <= 0.0 else Vector3.ZERO
 	visual.animate_motion(self, velocity, look_yaw, look_pitch, aiming, false, is_on_floor(), delta)
 	# The head goes where the camera looks.
 	visual.ik.look_point = global_position + Vector3.UP * 1.65 - camera.global_basis.z * 12.0
-	_follow_camera(minf(1.0, delta * 18.0))
 
 	_raise_time = _raise_time + delta if aiming else 0.0
-	var trigger := fire_down and (weapon.automatic or not _press_used)
-	var wants_shot := controls_enabled and (trigger or _fire_buffer > 0.0 and not _press_used or _fire_buffer > 0.0 and weapon.automatic)
-	if fire_down or _fire_buffer > 0.0:
-		# Turn to the crosshair at once rather than making the shot wait.
-		if controls_enabled and not _facing_aim():
-			var was := rotation.y
-			rotation.y = look_yaw
-			visual.ik.turned(wrapf(was - rotation.y, -PI, PI))
-		if controls_enabled and ammo <= 0 and not _press_used:
-			_dry_fire()
-			return
-	if wants_shot and _raise_time >= weapon.raise_seconds:
-		_fire_weapon(sighted)
+	_weapon_trigger(delta)
+
+## FIRE, by the kind of weapon: an automatic repeats while it is held, a single
+## shot wants a fresh press each time, a burst weapon gives its burst per press.
+func _weapon_trigger(delta: float) -> void:
+	var burst := weapon.burst > 1
+	var pressing := fire_down or _fire_buffer > 0.0
+	if pressing and controls_enabled and not _facing_aim():
+		# Aiming behind him: the body comes round quickly, not in one jump.
+		var was := rotation.y
+		rotation.y = lerp_angle(was, look_yaw, 1.0 - exp(-28.0 * delta))
+		visual.ik.turned(wrapf(was - rotation.y, -PI, PI))
+	if pressing and controls_enabled and ammo <= 0 and not _press_used:
+		_burst_left = 0
+		_dry_fire()
+		return
+	var wants := false
+	if burst:
+		if _fire_buffer > 0.0 and not _press_used and _burst_left == 0 and _shot_timer <= 0.0:
+			_burst_left = weapon.burst
+		wants = _burst_left > 0
+	elif weapon.automatic:
+		# A tap too short to have fired yet still gets its round.
+		wants = fire_down or _fire_buffer > 0.0 and not _press_used
+	else:
+		wants = pressing and not _press_used
+	if controls_enabled and wants and _raise_time >= weapon.raise_seconds:
+		_fire_weapon()
 
 ## Click, say so, and reload if there is anything to reload with.
 func _dry_fire() -> void:
@@ -461,8 +457,6 @@ func _hit_stop(seconds: float) -> void:
 
 func _shake_camera(delta: float) -> void:
 	_shake = move_toward(_shake, 0.0, delta * 0.5)
-	camera.h_offset = 0.65 + randf_range(-_shake, _shake)
-	camera.v_offset = randf_range(-_shake, _shake)
 
 func _try_zip() -> bool:
 	for line in zip_lines:
@@ -503,6 +497,7 @@ func _check_landing() -> bool:
 ## Both hands are needed for parkour.
 func cancel_weapon() -> void:
 	_fire_buffer = 0.0
+	_burst_left = 0
 	_aim_hold = 0.0
 	# A reload cut off gives no rounds, so its animation stops too.
 	if _reload_timer > 0.0:
@@ -531,11 +526,15 @@ func _drive() -> void:
 		brake = Input.is_action_pressed("brake") or touch_brake
 	vehicle.set_controls(clampf(throttle, -1.0, 1.0), clampf(steer, -1.0, 1.0), brake)
 
-## The point under the crosshair, with a little help for touch aiming.
+## The point under the crosshair: the first thing along the line from the
+## camera through the middle of the screen. With aim assist chosen, a raider
+## very near that line is taken instead.
 func aim_point() -> Vector3:
 	var centre := camera.get_viewport().get_visible_rect().size * 0.5
-	var origin := camera.project_ray_origin(centre)
+	var from := camera.project_ray_origin(centre)
 	var direction := camera.project_ray_normal(centre)
+	# Starting level with the player: what is between camera and back is not a target.
+	var origin := from + direction * maxf(0.0, (global_position + Vector3.UP * 1.4 - from).dot(direction))
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 140.0, Projectile.WORLD | Projectile.CAR)
 	query.exclude = [get_rid()]
@@ -545,6 +544,8 @@ func aim_point() -> Vector3:
 	var part := HitRegions.first(get_tree(), origin, point)
 	if not part.is_empty():
 		return part.point
+	if not LookSettings.aim_assist:
+		return point
 	var best_dot := cos(deg_to_rad(4.5 * look_scale))
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var enemy := node as RaiderAI
@@ -560,13 +561,18 @@ func aim_point() -> Vector3:
 			point = chest
 	return point
 
-func _fire_weapon(sighted: Vector3) -> void:
+func _fire_weapon() -> void:
 	if _shot_timer > 0.0 or _reload_timer > 0.0:
 		return
 	if ammo <= 0:
+		_burst_left = 0
 		return
 	_press_used = true
-	_shot_timer = weapon.fire_interval
+	if weapon.burst > 1:
+		_burst_left -= 1
+		_shot_timer += weapon.burst_interval if _burst_left > 0 else weapon.fire_interval
+	else:
+		_shot_timer += weapon.fire_interval
 	_fire_buffer = 0.0
 	_aim_hold = 0.55
 	ammo -= 1
@@ -575,20 +581,27 @@ func _fire_weapon(sighted: Vector3) -> void:
 	var chest := global_position + Vector3.UP * 1.4
 	# On the very first frame the rifle is still coming up.
 	if _raise_time < 0.1:
-		muzzle = global_position + Vector3.UP * 1.45 - global_basis.z * 0.6 + global_basis.x * 0.18
+		muzzle = global_position + Vector3.UP * 1.45 + Basis(Vector3.UP, look_yaw) * Vector3(0.18, 0.0, -0.6)
 	# Never let a muzzle poking through a wall shoot from the far side.
 	var blocked := PhysicsRayQueryParameters3D.create(chest, muzzle, Projectile.WORLD)
 	if not get_world_3d().direct_space_state.intersect_ray(blocked).is_empty():
 		muzzle = chest
-	var bullet := Projectile.fire(get_parent(), muzzle, (sighted if sighted != Vector3.ZERO else aim_point()) - muzzle, weapon.bullet_speed, weapon.body_damage, Projectile.WORLD | Projectile.ENEMY | Projectile.CAR, self, Color(1.0, 0.72, 0.2))
+	# From the muzzle to what the camera is on. Something right against the
+	# wall can put that point behind the muzzle: then straight ahead.
+	var ahead := -camera.global_basis.z
+	var toward := aim_point() - muzzle
+	if toward.dot(ahead) < 0.3:
+		toward = ahead
+	var bullet := Projectile.fire(get_parent(), muzzle, toward, weapon.bullet_speed, weapon.body_damage, Projectile.WORLD | Projectile.ENEMY | Projectile.CAR, self, Color(1.0, 0.72, 0.2))
 	bullet.head_damage = weapon.head_damage
 	bullet.wounded.connect(_on_bullet_wounded)
 	visual.shoot()
 	Effects.muzzle_flash(visual.muzzle, Color(1.0, 0.66, 0.22))
 	Effects.sound(get_parent(), "shot", muzzle, -4.0)
-	var kick := Vector2(randf_range(-weapon.recoil_side, weapon.recoil_side), weapon.recoil_up) * (0.5 if scoped else 1.0)
-	_recoil_debt += kick
-	add_look(kick.x, kick.y)
+	var kick := Vector2(randf_range(-weapon.recoil_side, weapon.recoil_side), weapon.recoil_up) * (0.5 if scoped or ads else 1.0)
+	view_recoil += kick
+	view_recoil.x = clampf(view_recoil.x, -weapon.recoil_limit * 0.5, weapon.recoil_limit * 0.5)
+	view_recoil.y = minf(view_recoil.y, weapon.recoil_limit)
 	ammo_changed.emit(ammo, reserve_ammo)
 	weapon_fired.emit()
 	get_tree().call_group("enemies", "hear_noise", global_position, 45.0)
@@ -600,6 +613,7 @@ func reload_weapon() -> void:
 	if not is_alive or is_driving or parkour.active() or _reload_timer > 0.0 or ammo >= weapon.magazine or reserve_ammo <= 0:
 		return
 	_reload_timer = weapon.reload_seconds
+	_burst_left = 0
 	visual.reload(weapon.reload_seconds)
 	Effects.sound(get_parent(), "click", global_position + Vector3.UP, 0.0)
 
@@ -631,8 +645,6 @@ func try_enter_or_exit_vehicle() -> void:
 		vehicle.set_drift_pressed(false)
 		visual.visible = false
 		_collision.disabled = true
-		camera_arm.spring_length = 7.0
-		camera.h_offset = 0.0
 
 func exit_vehicle() -> void:
 	if not is_driving:
@@ -650,8 +662,6 @@ func exit_vehicle() -> void:
 	is_driving = false
 	visual.visible = true
 	_collision.disabled = false
-	camera_arm.spring_length = 3.4
-	camera.h_offset = 0.65
 
 func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, _hit_point: Vector3 = Vector3.ZERO) -> void:
 	if amount <= 0 or not is_alive:

@@ -8,6 +8,9 @@ signal released(id: String)
 signal looked(relative: Vector2)
 
 const STICK_RADIUS := 92.0
+## How far a thumb on FIRE has to travel before it starts turning the view, so
+## that pressing and rocking on the button leaves the aim where it was.
+const FIRE_SLOP := 16.0
 
 ## id -> {label, from (corner-relative centre), radius, colour, group, down, lit}
 var buttons: Dictionary = {}
@@ -17,6 +20,12 @@ var groups: Array = ["foot"]
 var _stick_finger := -1
 var _stick_origin := Vector2.ZERO
 var _fingers: Dictionary = {}
+## Where each finger last was. Godot's web build measures a drag from whichever
+## finger happens to be listed in the same place, so with a thumb on the stick
+## the view leapt; the distance is worked out here instead.
+var _at: Dictionary = {}
+## Where each thumb on FIRE went down, until it has moved far enough to aim.
+var _planted: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -110,18 +119,24 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
+			_at[event.index] = event.position
 			_press(event.index, event.position)
 		else:
+			_at.erase(event.index)
 			_release(event.index)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		_drag(event.index, event.position, event.relative)
+		var moved: Vector2 = event.position - _at.get(event.index, event.position)
+		_at[event.index] = event.position
+		_drag(event.index, event.position, moved)
 		get_viewport().set_input_as_handled()
 
 func _press(finger: int, point: Vector2) -> void:
 	var id := _button_at(point)
 	if id != "":
 		_fingers[finger] = id
+		if id == "fire":
+			_planted[finger] = point
 		buttons[id].down += 1
 		if buttons[id].down == 1:
 			pressed.emit(id)
@@ -141,10 +156,15 @@ func _drag(finger: int, point: Vector2, relative: Vector2) -> void:
 	elif _fingers.has(finger):
 		# Dragging from FIRE or SCAN keeps aiming, like other mobile shooters.
 		var id: String = _fingers[finger]
+		if _planted.has(finger):
+			if point.distance_to(_planted[finger]) < FIRE_SLOP * control_scale():
+				return
+			_planted.erase(finger)
 		if id == "" or id == "fire" or id == "scan":
 			looked.emit(relative)
 
 func _release(finger: int) -> void:
+	_planted.erase(finger)
 	if finger == _stick_finger:
 		_stick_finger = -1
 		stick = Vector2.ZERO
@@ -158,6 +178,7 @@ func _release(finger: int) -> void:
 	queue_redraw()
 
 func release_all() -> void:
+	_at.clear()
 	for finger in _fingers.keys():
 		_release(finger)
 	if _stick_finger >= 0:

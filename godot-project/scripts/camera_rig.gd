@@ -1,6 +1,8 @@
 extends Node
-## Responsive third person / first person camera.
-## Runs after the game code each rendered frame and takes over the camera.
+## The one camera controller, third person and first. Nothing else moves the
+## game camera: each rendered frame this places it from the player's position and
+## the direction looked, so that turning is never a frame behind the finger and
+## never pulled two ways.
 ## T or VIEW switches view. Right mouse or AIM aims down sights.
 
 const TPP_ARM := 2.3
@@ -11,6 +13,13 @@ const SCOPE_FOV := 24.0
 const SCOPE_LOOK := 0.35
 const HIP := Vector3(0.17, -0.17, -0.34)
 const SIGHTS := Vector3(0.0, -0.092, -0.28)
+const TPP_RISE := 0.12
+const CAR_ARM := 7.0
+## The size of the ball swept from the head to the camera, so that no wall
+## comes inside the view.
+const BULK := 0.2
+## How fast the camera eases back out once a wall is no longer in the way.
+const EASE_OUT := 6.0
 
 var first_person := false
 ## Toggled by SCOPE; the view goes through it only while that makes sense.
@@ -29,9 +38,17 @@ var _bob := 0.0
 var _sway := Vector2.ZERO
 var _last_look := Vector2.ZERO
 var _controls: TouchControls
+## How far out to the side and behind the camera is allowed to be.
+var _side := TPP_SIDE
+var _distance := TPP_ARM
+var _was_at := Vector3.ZERO
+var _time := 0.0
+var _probe := SphereShape3D.new()
 
 func _ready() -> void:
 	process_priority = 100
+	_probe.radius = BULK
+	LookSettings.load_choice()
 
 func _attach() -> void:
 	player = get_tree().get_first_node_in_group("player") as UrbanPlayer
@@ -42,6 +59,9 @@ func _attach() -> void:
 	scope_wanted = false
 	_controls = null
 	_foot_y = player.global_position.y
+	_was_at = player.global_position
+	_side = TPP_SIDE
+	_distance = TPP_ARM
 	_build_gun()
 	player.weapon_fired.connect(_on_fired)
 
@@ -70,46 +90,89 @@ func _process(delta: float) -> void:
 	var want_ads := on_foot and player.controls_enabled and not player.is_reloading() and (aiming or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 	_ads = move_toward(_ads, 1.0 if want_ads else 0.0, delta * 8.0)
 
-	# Position: locked sideways so it never drifts, softened only up and down (steps).
+	# Where the view is from: locked to the player across the ground, so that it
+	# never drifts or bounces, and softened only up and down (kerbs, steps).
 	var at := player.global_position
-	_foot_y = at.y if absf(at.y - _foot_y) > 1.0 else lerpf(_foot_y, at.y, 1.0 - exp(-25.0 * delta))
+	var jumped := at.distance_to(_was_at) > 3.0
+	_was_at = at
+	_foot_y = at.y if jumped or absf(at.y - _foot_y) > 1.0 else lerpf(_foot_y, at.y, 1.0 - exp(-25.0 * delta))
 	var cockpit := player.is_driving and is_instance_valid(player.vehicle) and player.vehicle.camera_mode == 1
 	var height := (1.02 if cockpit else 2.1) if player.is_driving else 1.55
 	if fpp:
 		height = (player._collision.shape as CapsuleShape3D).height * 0.92
 	_height = lerpf(_height, height, 1.0 - exp(-18.0 * delta))
-	player.camera_pivot.global_position = Vector3(at.x, _foot_y + _height, at.z)
-	# Rotation: applied straight away, with no smoothing.
-	player.camera_pivot.global_rotation = Vector3(player.look_pitch, player.look_yaw, 0.0)
+	var pivot := Vector3(at.x, _foot_y + _height, at.z)
 
-	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * player._shake
-	if fpp:
-		player.camera_arm.spring_length = 0.0
-		player.camera.h_offset = shake.x * 0.3
-		player.camera.v_offset = shake.y * 0.3
-		player.camera.near = 0.03
-		player.camera.fov = SCOPE_FOV if player.scoped else lerpf(FPP_FOV, 55.0, _ads)
-		player.camera.fov -= _punch * (0.35 if player.scoped else 0.9)
+	# Which way: what the finger asked for, plus the passing kick of the gun.
+	# Applied at once, with no smoothing.
+	player.view_recoil *= exp(-player.weapon.recoil_recovery * delta)
+	var basis := Basis.from_euler(Vector3(clampf(player.look_pitch + player.view_recoil.y, -1.35, 1.35),
+			player.look_yaw + player.view_recoil.x, 0.0))
+	player.camera_pivot.global_transform = Transform3D(basis, pivot)
+
+	var side := 0.0
+	var rise := 0.0
+	var distance := 0.0
+	var fov := 68.0
+	var near := 0.08
+	if player.is_driving:
+		distance = 0.0 if cockpit else CAR_ARM
+		near = 0.035 if cockpit else 0.08
+		var speed_mix := clampf(player.vehicle.get_speed_kph() / 1000.0, 0.0, 1.0) if is_instance_valid(player.vehicle) else 0.0
+		fov = lerpf(76.0 if cockpit else 72.0, 91.0, speed_mix)
+	elif fpp:
+		near = 0.03
+		fov = SCOPE_FOV if player.scoped else lerpf(FPP_FOV, 55.0, _ads)
+		fov -= _punch * (0.25 if player.scoped else 0.4)
 		if not player.parkour.active() and not player.fighter.busy():
 			player.rotation.y = player.look_yaw
 	else:
-		if player.is_driving:
-			player.camera_arm.spring_length = 0.0 if cockpit else 7.0
-			player.camera.h_offset = shake.x * 0.5
-			player.camera.v_offset = shake.y * 0.35
-			player.camera.near = 0.035 if cockpit else 0.08
-			var speed_mix := clampf(player.vehicle.get_speed_kph() / 1000.0, 0.0, 1.0) if is_instance_valid(player.vehicle) else 0.0
-			player.camera.fov = lerpf(76.0 if cockpit else 72.0, 91.0, speed_mix)
-		else:
-			player.camera_arm.spring_length = lerpf(TPP_ARM, 1.4, _ads)
-			player.camera.h_offset = TPP_SIDE + shake.x
-			player.camera.v_offset = 0.12 + shake.y
-			player.camera.near = 0.08
-			player.camera.fov = lerpf(TPP_FOV, 50.0, _ads) - _punch * 0.9
+		side = TPP_SIDE
+		rise = TPP_RISE
+		distance = lerpf(TPP_ARM, 1.4, _ads)
+		fov = lerpf(TPP_FOV, 50.0, _ads) - _punch * 0.35
+
+	# Walls: out to the shoulder first, then back from there. Pulling in is
+	# immediate, so a wall is never inside the view; going out again is eased.
+	var shoulder := _swept(pivot, pivot + basis.x * side + basis.y * rise)
+	var reach := pivot.distance_to(shoulder)
+	var full := Vector2(side, rise).length()
+	var share := 1.0 if full < 0.01 else reach / full
+	var side_now := side * share
+	_side = side_now if side_now < _side or jumped or fpp else lerpf(_side, side_now, 1.0 - exp(-EASE_OUT * delta))
+	shoulder = pivot + basis.x * _side + basis.y * rise * share
+	var clear := shoulder.distance_to(_swept(shoulder, shoulder + basis.z * distance))
+	_distance = clear if clear < _distance or jumped or fpp else lerpf(_distance, clear, 1.0 - exp(-EASE_OUT * delta))
+
+	# A blow shakes the view a little, smoothly; it does not turn it.
+	_time += delta
+	var shake := Vector2(sin(_time * 47.0), sin(_time * 61.0 + 1.3)) * player._shake * 0.6
+	var where := shoulder + basis.z * _distance + basis.x * shake.x + basis.y * shake.y
+	var camera := player.camera
+	camera.global_transform = Transform3D(basis, where)
+	camera.h_offset = 0.0
+	camera.v_offset = 0.0
+	camera.near = near
+	camera.fov = fov
 	if not player.is_driving:
-		player.visual.visible = not fpp
+		# Backed right up against a wall, the head would fill the screen.
+		player.visual.visible = not fpp and where.distance_to(pivot) > 0.45
 	gun.visible = fpp and not player.scoped and not player.parkour.active() and not player.fighter.busy()
+	player.ads = _ads > 0.5 or player.scoped
 	_move_gun(delta)
+
+## As far from one point towards another as a ball can travel before a wall.
+func _swept(from: Vector3, to: Vector3) -> Vector3:
+	if from.distance_squared_to(to) < 0.0001:
+		return from
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _probe
+	query.transform = Transform3D(Basis(), from)
+	query.motion = to - from
+	query.collision_mask = Projectile.WORLD
+	query.exclude = [player.get_rid()]
+	var fractions := player.get_world_3d().direct_space_state.cast_motion(query)
+	return from.lerp(to, fractions[0])
 
 func _move_gun(delta: float) -> void:
 	var look := Vector2(player.look_yaw, player.look_pitch)

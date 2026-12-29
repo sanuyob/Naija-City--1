@@ -74,12 +74,57 @@ func _on_extra(id: String) -> void:
 		hud._toast = "SHOP COMING SOON" if id == "shop" else "INVENTORY COMING SOON"
 		hud._toast_time = 2.0
 
+## The settings on the pause screen: name -> where on screen.
+func settings_rects() -> Dictionary:
+	var middle := skin.size * 0.5
+	var row := func(y: float, x: float, width: float) -> Rect2: return Rect2(middle.x + x, middle.y + y, width, 56)
+	return {
+		"h-": row.call(-130.0, 40.0, 70.0), "h+": row.call(-130.0, 210.0, 70.0),
+		"v-": row.call(-62.0, 40.0, 70.0), "v+": row.call(-62.0, 210.0, 70.0),
+		"assist": row.call(6.0, 40.0, 240.0), "car": row.call(74.0, 40.0, 240.0),
+		"resume": row.call(160.0, -140.0, 280.0),
+	}
+
 func _input(event: InputEvent) -> void:
 	if not get_tree().paused:
 		return
-	if (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey) and event.pressed:
+	if event is InputEventKey and event.pressed:
 		get_tree().paused = false
 		get_viewport().set_input_as_handled()
+	elif (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		get_viewport().set_input_as_handled()
+		var rects := settings_rects()
+		for id: String in rects:
+			if rects[id].has_point(event.position):
+				_setting(id)
+				return
+
+func _setting(id: String) -> void:
+	match id:
+		"h-": LookSettings.horizontal = LookSettings.stepped(LookSettings.horizontal, -1)
+		"h+": LookSettings.horizontal = LookSettings.stepped(LookSettings.horizontal, 1)
+		"v-": LookSettings.vertical = LookSettings.stepped(LookSettings.vertical, -1)
+		"v+": LookSettings.vertical = LookSettings.stepped(LookSettings.vertical, 1)
+		"assist": LookSettings.aim_assist = not LookSettings.aim_assist
+		"car": LookSettings.car_recentre = not LookSettings.car_recentre
+		"resume": get_tree().paused = false
+	if id != "resume":
+		LookSettings.save_choice()
+
+func _draw_settings() -> void:
+	var rects := settings_rects()
+	var middle := skin.size * 0.5
+	var titles := {"h-": "Turn left / right", "v-": "Look up / down", "assist": "Aim assist", "car": "Camera follows car"}
+	for id: String in titles:
+		super._text(Vector2(middle.x - 300.0, rects[id].position.y + 37.0), titles[id], 26)
+	var labels := {"h-": "-", "h+": "+", "v-": "-", "v+": "+", "resume": "RESUME",
+		"assist": "ON" if LookSettings.aim_assist else "OFF", "car": "ON" if LookSettings.car_recentre else "OFF"}
+	for id: String in rects:
+		var rect: Rect2 = rects[id]
+		super._panel(rect, Color(1, 1, 1, 0.6), Color(0.08, 0.2, 0.32, 0.9))
+		super._text(Vector2(rect.position.x, rect.position.y + 38.0), labels[id], 28, Color.WHITE, rect.size.x)
+	super._text(Vector2(middle.x + 110.0, rects["h-"].position.y + 37.0), "%.2f" % LookSettings.horizontal, 26, Color.WHITE, 100.0)
+	super._text(Vector2(middle.x + 110.0, rects["v-"].position.y + 37.0), "%.2f" % LookSettings.vertical, 26, Color.WHITE, 100.0)
 
 func _bar(at: Vector2, fraction: float, colour: Color, label: String) -> void:
 	if not _has_art():
@@ -162,4 +207,5 @@ func _draw() -> void:
 	super._draw()
 	if get_tree().paused:
 		skin.draw_rect(Rect2(Vector2.ZERO, skin.size), Color(0, 0, 0, 0.6))
-		super._text(Vector2(0, skin.size.y * 0.5), "PAUSED - TAP TO RESUME", 40, Color.WHITE, skin.size.x)
+		super._text(Vector2(0, skin.size.y * 0.5 - 180.0), "PAUSED", 40, Color.WHITE, skin.size.x)
+		_draw_settings()

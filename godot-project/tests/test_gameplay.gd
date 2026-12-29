@@ -122,6 +122,9 @@ func _run() -> void:
 	await test_feedback()
 	await test_presentation()
 	await test_scope()
+	await test_free_look()
+	await test_camera_shooting()
+	await test_weapon_modes()
 	await test_performance()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -318,6 +321,7 @@ func test_combat() -> void:
 	player.look_yaw = 0.0
 	player.look_pitch = -0.06
 	await frames(20)
+	await aim_at(enemy.chest_position())
 	touch(0, pad.centre_of("fire"), true)
 	var first_bullet_frame := -1
 	var damaged_frame := -1
@@ -1591,13 +1595,16 @@ func test_presentation() -> void:
 	print("\n== Recoil, reload, impacts and reactions ==")
 	var enemy := await range_setup([])
 	await aim_at(enemy.global_position + Vector3(3.0, 2.0, 0))
-	var pitch := player.look_pitch
+	var pitch := asin(view().y)
 	await physics_frame
 	await tap("fire")
 	check(player.visual._tree.get("parameters/shoot/active") == true, "the firing clip plays with the shot")
-	var kicked := player.look_pitch - pitch
+	var kicked := 0.0
+	for i in 8:
+		await frames(1)
+		kicked = maxf(kicked, asin(view().y) - pitch)
 	await frames(60)
-	check(kicked > 0.002 and absf(player.look_pitch - pitch) < 0.0015, "the view kicks and settles back", "%.4f then %.4f" % [kicked, player.look_pitch - pitch])
+	check(kicked > 0.002 and absf(asin(view().y) - pitch) < 0.0015, "the view kicks and settles back", "%.4f then %.4f" % [kicked, asin(view().y) - pitch])
 
 	player.ammo = 5
 	await tap("reload")
@@ -2054,3 +2061,368 @@ func test_hands() -> void:
 		var on_lip := await watch_hands(move, [span[0], span[0]], [span[1], span[1]], lip)
 		check(mini(on_lip[0].size(), on_lip[1].size()) > 2 and minf(mean(on_lip[0]), mean(on_lip[1])) < 0.12, "%s, hands on the lip" % name,
 			"left %.0f cm, right %.0f cm" % [mean(on_lip[0]) * 100.0, mean(on_lip[1]) * 100.0])
+
+func view() -> Vector3:
+	return -player.camera.global_basis.z
+
+## Compass heading of the view; grows turning left.
+func heading() -> float:
+	return atan2(-view().x, -view().z)
+
+## A finger put down on open screen and dragged, one event a frame.
+func swipe(finger: int, from: Vector2, step: Vector2, count: int, each := Callable()) -> void:
+	touch(finger, from, true)
+	for i in count:
+		drag(finger, from + step * (i + 1), step)
+		await frames(1)
+		if each.is_valid():
+			each.call()
+	touch(finger, from + step * count, false)
+
+func open_screen() -> Vector2:
+	return Vector2(pad.size.x * 0.56, pad.size.y * 0.3)
+
+## Is this point clear of every wall by the camera's own small margin.
+func in_open(point: Vector3) -> bool:
+	var shape := SphereShape3D.new()
+	shape.radius = 0.1
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis(), point)
+	query.collision_mask = Projectile.WORLD
+	return player.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+func test_free_look() -> void:
+	print("\n== Free look ==")
+	LookSettings.horizontal = 1.0
+	LookSettings.vertical = 1.0
+	LookSettings.aim_assist = false
+	await deck()
+	await start_at(Vector3(0, DECK + 0.05, -5))
+	var seen := {"turns": [], "last": heading(), "offset": [], "wild": 0.0}
+	var watch := func():
+		var now := heading()
+		seen.turns.append(wrapf(now - seen.last, -PI, PI))
+		seen.last = now
+		seen.offset.append(player.camera.global_basis.inverse() * (player.camera.global_position - player.camera_pivot.global_position))
+	await swipe(1, open_screen(), Vector2(12, 0), 130, watch)
+	var total := 0.0
+	var backwards := 0
+	for turn: float in seen.turns:
+		total += turn
+		backwards += int(turn > 0.001)
+	var want := 12.0 * 130 * LookSettings.BASE.x
+	check(backwards == 0 and absf(-total - want) < 0.08 and want > TAU, "dragging right turns right, all the way round and past it", "%.0f degrees, %d frames backwards" % [rad_to_deg(-total), backwards])
+	var steady := 0.0
+	for offset: Vector3 in seen.offset:
+		steady = maxf(steady, offset.distance_to(seen.offset[0]))
+	check(steady < 0.01, "the camera holds its place while turning", "moves %.1f cm" % (steady * 100.0))
+	var was := heading()
+	await swipe(1, open_screen(), Vector2(-12, 0), 20)
+	check(wrapf(heading() - was, -PI, PI) > 0.9, "dragging left turns left", "%.0f degrees" % rad_to_deg(wrapf(heading() - was, -PI, PI)))
+
+	await frames(2)
+	var rest := player.camera.global_transform
+	await frames(150)
+	check(player.camera.global_transform.is_equal_approx(rest), "let go, the view stays exactly where it was left")
+
+	await swipe(1, Vector2(pad.size.x * 0.56, pad.size.y * 0.2), Vector2(0, 40), 20)
+	await frames(30)
+	var down := rad_to_deg(asin(view().y))
+	check(down < -60.0 and down > -70.0 and in_open(player.camera.global_position), "looks well down", "%.0f degrees" % down)
+	await swipe(1, Vector2(pad.size.x * 0.56, pad.size.y * 0.8), Vector2(0, -40), 40)
+	await frames(30)
+	var up := rad_to_deg(asin(view().y))
+	check(up > 55.0 and up < 63.0 and player.camera.global_position.y > DECK + 0.1 and in_open(player.camera.global_position),
+		"and well up, without going under the floor", "%.0f degrees, camera %.2f m up" % [up, player.camera.global_position.y - DECK])
+
+	# The stick thumb down too, with the browser's mistaken drag distances.
+	await start_at(Vector3(0, DECK + 0.05, -5))
+	player.look_pitch = -0.08
+	stick(0, Vector2(0, -0.01))
+	var at := open_screen()
+	touch(1, at, true)
+	was = heading()
+	for i in 10:
+		var wrong := InputEventScreenDrag.new()
+		wrong.index = 1
+		wrong.position = root.get_final_transform() * (at + Vector2(5 * (i + 1), 0))
+		wrong.relative = Vector2(900, -500)
+		Input.parse_input_event(wrong)
+		Input.flush_buffered_events()
+		await frames(1)
+	touch(1, at, false)
+	touch(0, Vector2.ZERO, false)
+	var turned := rad_to_deg(wrapf(heading() - was, -PI, PI))
+	check(absf(turned + rad_to_deg(50.0 * LookSettings.BASE.x)) < 0.5 and absf(player.look_pitch + 0.08) < 0.2,
+		"a second thumb does not make the view leap", "%.1f degrees for a 50 unit drag" % turned)
+
+	# Run, turn and shoot with three fingers at once.
+	await start_at(Vector3(0, DECK + 0.05, -12))
+	var from := player.global_position
+	var ammo := player.ammo
+	was = heading()
+	stick(0, Vector2(0, -0.8))
+	touch(2, pad.centre_of("fire"), true)
+	seen.offset = []
+	seen.last = heading()
+	await swipe(1, open_screen(), Vector2(3, 0), 60, watch)
+	touch(2, pad.centre_of("fire"), false)
+	touch(0, Vector2.ZERO, false)
+	var moved := player.global_position.distance_to(from)
+	check(moved > 1.5 and ammo - player.ammo >= 6 and absf(wrapf(heading() - was, -PI, PI)) > 0.6,
+		"move, look and fire at the same time", "%.1f m, %d rounds, %.0f degrees" % [moved, ammo - player.ammo, rad_to_deg(wrapf(heading() - was, -PI, PI))])
+	ammo = player.ammo
+	was = heading()
+	var level := player.look_pitch
+	await swipe(2, pad.centre_of("fire"), Vector2(0, -12), 5)
+	await frames(30)
+	check(player.look_pitch - level > 0.05 and ammo > player.ammo, "dragging from FIRE aims as it shoots", "%.1f degrees" % rad_to_deg(player.look_pitch - level))
+	level = player.look_pitch
+	was = player.look_yaw
+	touch(2, pad.centre_of("fire"), true)
+	for i in 30:
+		drag(2, pad.centre_of("fire") + Vector2(5, -4) * (1 if i % 2 == 0 else -1), Vector2(10, -8))
+		await frames(1)
+	touch(2, pad.centre_of("fire"), false)
+	check(player.look_pitch == level and player.look_yaw == was, "a thumb rocking on FIRE does not turn the view")
+	was = heading()
+	await swipe(3, pad.centre_of("jump"), Vector2(20, 0), 5)
+	await frames(60)
+	check(absf(wrapf(heading() - was, -PI, PI)) < 0.01, "other buttons keep their touches to themselves")
+
+	LookSettings.horizontal = 2.2
+	was = heading()
+	await swipe(1, open_screen(), Vector2(10, 0), 10)
+	await frames(2)
+	var fast := -wrapf(heading() - was, -PI, PI)
+	LookSettings.horizontal = 1.0
+	check(absf(fast - 100.0 * LookSettings.BASE.x * 2.2) < 0.02, "the sensitivity setting scales the turn", "%.0f degrees at 2.2" % rad_to_deg(fast))
+
+	# The pause screen holds the settings.
+	await tap("pause")
+	check(paused, "the pause button pauses")
+	var skin := root.get_node("HudSkin")
+	var rects: Dictionary = skin.settings_rects()
+	touch(5, rects["h+"].get_center(), true)
+	touch(5, rects["h+"].get_center(), false)
+	touch(5, rects["assist"].get_center(), true)
+	touch(5, rects["assist"].get_center(), false)
+	check(paused and LookSettings.horizontal == 1.2 and LookSettings.aim_assist, "sensitivity and aim assist are set from it")
+	touch(5, rects["assist"].get_center(), true)
+	touch(5, rects["assist"].get_center(), false)
+	touch(5, rects["h-"].get_center(), true)
+	touch(5, rects["h-"].get_center(), false)
+	touch(5, rects["resume"].get_center(), true)
+	touch(5, rects["resume"].get_center(), false)
+	check(not paused and LookSettings.horizontal == 1.0 and not LookSettings.aim_assist, "and RESUME goes back to the game")
+
+	# Walls: backed against one, then shut in a small room, turning all round.
+	await deck()
+	obstacle(-8.0, 4.0, 0.5, 8.0)
+	await start_at(Vector3(0, DECK + 0.05, -7.1), 0.0)
+	player.look_yaw = PI
+	await frames(20)
+	var wall_ok := in_open(player.camera.global_position) and player.camera.global_position.z > -7.55
+	check(wall_ok, "backed against a wall, the camera stays in front of it", "camera z %.2f, wall face -7.50" % player.camera.global_position.z)
+	player.look_yaw = 0.0
+	await frames(60)
+	check(player.camera.global_position.distance_to(player.camera_pivot.global_position) > 2.2, "and eases back out in the open",
+		"%.1f m" % player.camera.global_position.distance_to(player.camera_pivot.global_position))
+
+	await deck()
+	for side: float in [-1.0, 1.0]:
+		block(Vector3(side * 1.6, DECK + 1.5, -5), Vector3(0.4, 3, 3.6))
+		block(Vector3(0, DECK + 1.5, -5 + side * 1.6), Vector3(3.6, 3, 0.4))
+	block(Vector3(0, DECK + 3.0, -5), Vector3(3.6, 0.4, 3.6))
+	await start_at(Vector3(0, DECK + 0.05, -5))
+	var room := {"out": 0, "jump": 0.0, "was": player.camera.global_position}
+	var inside := func():
+		var eye: Vector3 = player.camera.global_position
+		room.out += int(not in_open(eye) or absf(eye.x) > 1.4 or absf(eye.z + 5.0) > 1.4 or eye.y > DECK + 2.8)
+		room.jump = maxf(room.jump, eye.distance_to(room.was))
+		room.was = eye
+	await swipe(1, open_screen(), Vector2(12, 0), 120, inside)
+	check(room.out == 0, "indoors it never goes through a wall or ceiling", "%d frames outside, largest step %.2f m" % [room.out, room.jump])
+
+	for shape: Vector2i in [Vector2i(2400, 1080), Vector2i(1280, 960)]:
+		root.size = shape
+		await load_game()
+		await frames(10)
+		was = heading()
+		await swipe(1, open_screen(), Vector2(10, 0), 10)
+		await frames(2)
+		var fits: bool = Rect2(Vector2.ZERO, pad.size).has_point(pad.centre_of("fire"))
+		check(absf(-wrapf(heading() - was, -PI, PI) - 100.0 * LookSettings.BASE.x) < 0.02 and fits, "%d x %d: the same swipe, the same turn" % [shape.x, shape.y], "screen %s" % str(pad.size.round()))
+	root.size = Vector2i(1280, 720)
+
+## The bullet just fired: where it began and which way it went.
+func fired_shot() -> Dictionary:
+	await physics_frame
+	touch(0, pad.centre_of("fire"), true)
+	var shot := {}
+	for i in 20:
+		await physics_frame
+		if not bullets().is_empty():
+			var bullet: Projectile = bullets()[0]
+			shot = {"from": bullet.global_position - bullet.velocity.normalized() * bullet.travelled, "way": bullet.velocity.normalized(), "muzzle": player.visual.muzzle.global_position}
+			break
+		await process_frame
+	touch(0, pad.centre_of("fire"), false)
+	await frames(40)
+	return shot
+
+## How far a shot's line passes from a point.
+func miss(shot: Dictionary, point: Vector3) -> float:
+	var from: Vector3 = shot.from
+	var way: Vector3 = shot.way
+	return point.distance_to(from + way * (point - from).dot(way))
+
+func test_camera_shooting() -> void:
+	print("\n== Shooting where the camera looks ==")
+	for range_to: float in [4.0, 15.0, 35.0]:
+		var hits: Array = []
+		var enemy := await range_setup(hits)
+		enemy.global_position = Vector3(0, 0.05, 36.0 - range_to)
+		# Facing right away from the target before the trigger.
+		player.rotation.y = 2.4
+		await frames(10)
+		await aim_at(bone_spot(enemy, "Spine1"))
+		player.rotation.y = wrapf(player.look_yaw + 2.6, -PI, PI)
+		var target := player.aim_point()
+		var shot := await fired_shot()
+		check(not shot.is_empty() and miss(shot, target) < 0.08 and shot.from.distance_to(player.camera.global_position) > 1.0 and enemy.health < 100,
+			"%.0f m, facing away: the round goes to the crosshair" % range_to,
+			"misses the aim point by %.1f cm, hp %d" % [(miss(shot, target) if not shot.is_empty() else -1.0) * 100.0, enemy.health])
+
+	await deck()
+	await start_at(Vector3(0, DECK + 0.05, -8))
+	block(Vector3(0, DECK + 2.0, 6), Vector3(10, 4, 0.4))
+	await frames(10)
+	var shot := await fired_shot()
+	var flat := player.aim_point()
+	check(miss(shot, flat) < 0.15 and shot.from.distance_to(player.global_position) < 1.8 and shot.from.distance_to(player.camera.global_position) > 1.5,
+		"it leaves from the weapon, not the camera", "starts %.2f m from him, %.2f from the camera" % [shot.from.distance_to(player.global_position), shot.from.distance_to(player.camera.global_position)])
+
+	# The camera looks past a corner that the muzzle is still behind.
+	var hits: Array = []
+	var enemy := await range_setup(hits)
+	await aim_at(bone_spot(enemy, "Spine1"))
+	var muzzle_line := player.global_position + Vector3(0.12, 1.4, -1.6)
+	block(Vector3(muzzle_line.x - 0.75, 1.3, muzzle_line.z), Vector3(1.6, 2.6, 0.15))
+	await frames(10)
+	var sees := player.aim_point()
+	shot = await fired_shot()
+	check(sees.distance_to(enemy.chest_position()) < 1.0 and enemy.health == 100, "seeing round a wall is not shooting through it",
+		"crosshair %.1f m from him, hp %d" % [sees.distance_to(enemy.chest_position()), enemy.health])
+
+	# No pull and no bent shot unless aim assist is chosen.
+	enemy = await range_setup([])
+	await aim_at(enemy.chest_position() + Vector3(0.75, 0.0, 0))
+	var yaw := player.look_yaw
+	touch(0, pad.centre_of("fire"), true)
+	await frames(45)
+	touch(0, pad.centre_of("fire"), false)
+	check(absf(player.look_yaw - yaw) < 0.001 and enemy.health == 100, "beside a raider: the view is not pulled and nothing hits", "turned %.2f degrees, hp %d" % [rad_to_deg(player.look_yaw - yaw), enemy.health])
+	LookSettings.aim_assist = true
+	await aim_at(enemy.chest_position() + Vector3(0.45, 0.0, 0))
+	await shoot_once()
+	LookSettings.aim_assist = false
+	check(enemy.health < 100, "with aim assist chosen, a near miss is helped on", "hp %d" % enemy.health)
+
+	# The kick moves the view, then gives it back.
+	await deck()
+	await start_at(Vector3(0, DECK + 0.05, -5))
+	await frames(10)
+	var pitch := asin(view().y)
+	var look := Vector2(player.look_yaw, player.look_pitch)
+	var climb := 0.0
+	touch(0, pad.centre_of("fire"), true)
+	for i in 90:
+		await frames(1)
+		climb = maxf(climb, asin(view().y) - pitch)
+	touch(0, pad.centre_of("fire"), false)
+	await frames(60)
+	check(climb > 0.004 and climb < 0.07 and absf(asin(view().y) - pitch) < 0.002 and Vector2(player.look_yaw, player.look_pitch) == look,
+		"recoil climbs a little, stays in bounds and settles", "%.1f degrees at most" % rad_to_deg(climb))
+
+	# Standing and shooting a little aside: chest first. Far aside: feet too.
+	await start_at(Vector3(0, DECK + 0.05, -5), 0.0)
+	var body := player.rotation.y
+	player.look_yaw = 0.7
+	touch(0, pad.centre_of("fire"), true)
+	await frames(45)
+	var twist := player.visual._modifier.yaw
+	check(absf(wrapf(player.rotation.y - body, -PI, PI)) < 0.05 and twist > 0.55, "aimed 40 degrees aside, only the upper body turns",
+		"body %.0f, chest %.0f degrees" % [rad_to_deg(wrapf(player.rotation.y - body, -PI, PI)), rad_to_deg(twist)])
+	player.look_yaw = 1.5
+	var largest := 0.0
+	var last := player.rotation.y
+	for i in 45:
+		await frames(1)
+		largest = maxf(largest, absf(wrapf(player.rotation.y - last, -PI, PI)))
+		last = player.rotation.y
+	touch(0, pad.centre_of("fire"), false)
+	check(absf(wrapf(player.rotation.y - 1.5, -PI, PI)) < 0.15 and largest < 0.45, "far aside, he turns round to it, not in one jump",
+		"ends %.0f degrees off, at most %.0f in a frame" % [rad_to_deg(wrapf(player.rotation.y - 1.5, -PI, PI)), rad_to_deg(largest)])
+
+## Holds FIRE for a time and counts the rounds, then those after letting go.
+func held(seconds: float) -> Array:
+	var before := player.shots_fired
+	touch(0, pad.centre_of("fire"), true)
+	for i in int(seconds * 60.0):
+		await physics_frame
+	touch(0, pad.centre_of("fire"), false)
+	var during := player.shots_fired - before
+	for i in 40:
+		await physics_frame
+	return [during, player.shots_fired - before - during]
+
+func arm(path: String) -> void:
+	player.weapon = load(path)
+	player.ammo = player.weapon.magazine
+	await frames(40)
+
+func test_weapon_modes() -> void:
+	print("\n== Weapons ==")
+	await deck()
+	await start_at(Vector3(0, DECK + 0.05, -5))
+	for entry: Array in [["res://data/carbine.tres", 3.0], ["res://data/machine_gun.tres", 3.0]]:
+		await arm(entry[0])
+		var got := await held(entry[1])
+		var want := int(ceil(entry[1] / player.weapon.fire_interval))
+		check(absi(got[0] - want) <= 1 and got[1] == 0, "%s: held, it fires at its own rate and stops on release" % player.weapon.display_name,
+			"%d rounds in %.0f s (%d due), %d after" % [got[0], entry[1], want, got[1]])
+	await arm("res://data/pistol.tres")
+	var got := await held(1.5)
+	check(got[0] == 1 and got[1] == 0, "PISTOL: held, one shot only", str(got))
+	var before := player.shots_fired
+	for i in 4:
+		await tap("fire")
+		await frames(20)
+	check(player.shots_fired - before == 4, "PISTOL: four taps, four shots", "%d" % (player.shots_fired - before))
+	var seen: Array = []
+	for i in 2:
+		await physics_frame
+		var kick := player.view_recoil.y
+		await tap("fire")
+		seen.append(player.view_recoil.y - kick)
+		await frames(30)
+	await arm("res://data/burst_rifle.tres")
+	got = await held(1.5)
+	check(got[0] == 3 and got[1] == 0, "BURST RIFLE: one press, one burst of three", str(got))
+	before = player.shots_fired
+	await tap("fire")
+	await frames(40)
+	check(player.shots_fired - before == 3, "BURST RIFLE: a tap gives the whole burst", "%d" % (player.shots_fired - before))
+	player.ammo = 2
+	before = player.shots_fired
+	await tap("fire")
+	await frames(40)
+	check(player.shots_fired - before == 2 and player.ammo == 0, "a burst stops at an empty magazine")
+	var carbine: WeaponData = load("res://data/carbine.tres")
+	var pistol: WeaponData = load("res://data/pistol.tres")
+	var heavy: WeaponData = load("res://data/machine_gun.tres")
+	check(pistol.recoil_up > heavy.recoil_up and heavy.recoil_up > carbine.recoil_up and heavy.recoil_limit > carbine.recoil_limit and seen[0] > 0.0,
+		"pistol, rifle and machine gun each kick their own way")
+	player.weapon = carbine

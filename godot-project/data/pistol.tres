@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "PISTOL"
+automatic = false
+magazine = 12
+reserve = 48
+fire_interval = 0.18
+burst = 1
+burst_interval = 0.07
+reload_seconds = 1.45
+bullet_speed = 75.0
+body_damage = 30
+head_damage = 60
+recoil_up = 0.022
+recoil_side = 0.004
+recoil_recovery = 11.0
+recoil_limit = 0.06
