@@ -4,6 +4,8 @@ extends "res://scripts/main.gd"
 ## and dropped again behind them, and interiors are only drawn from nearby.
 
 const GROUND := 3.18
+## Ways up to roofs: the foot of the wall, and the roof's height above it.
+const SCAFFOLDS := [[Vector3(-151.9, 3.18, -24.15), 8.82]]
 const ARRIVAL := Vector3(-66.0, 3.25, 84.0)
 ## Buildings within this of the player have collision, doors, stairs and lifts.
 const NEAR := 40.0
@@ -39,6 +41,8 @@ func _ready() -> void:
 	_load_materials()
 	_build_art()
 	_build_ground()
+	for way: Array in SCAFFOLDS:
+		add_child(Scaffold.build(way[0], way[1]))
 	_build_navigation()
 	_spawn_player()
 	player.zip_lines = []
