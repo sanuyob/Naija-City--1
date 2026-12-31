@@ -6,8 +6,8 @@ Branch `feature/lagos-waterfront-environment-v41`. Godot 4.8 stable, Compatibili
 
 - The environment installs and verifies (94,773,944 bytes, SHA-256 `496aa469…a824`) and imports into Godot without errors.
 - It is **art only**: no collision, no navigation, no doors or lifts in Godot.
-- With plain triangle-mesh collision made from the art, the 1.82 m player capsule can walk in through the front of **31 of the 57** production buildings; 26 are blocked.
-- Interiors are not walkable as they stand: stairs need ramp collision, and markers under flights and in tower cores are obstructed.
+- **Corrected 31 December 2026.** An earlier version of this audit said the player capsule could walk in through the front of 31 of the 57 buildings. That was wrong: the test stopped at an entry marker that lies outside the front wall of the blocks. Measured again, from 2.5 m in front of each door to 2 m inside, with plain triangle-mesh collision made from the art, **only 3 of 57 let the capsule through** (`HERO_Tower`, `HERO_Tower_001`, `HERO_Tower_004`).
+- Interiors are not walkable as they stand. Doorways are covered by solid shopfront and door panels, the drawn stair flights intersect each other, the floor plates have no stairwell openings, and some parked cars and street scenery are drawn inside buildings.
 - Drawing it all at once costs far more than the current phone target can be expected to handle. It needs streaming, merging and LOD before it goes into the game.
 - The existing gameplay tests pass on this branch (392 of 392). The web export is unchanged in size, with the waterfront excluded. One existing test, the boss switching arts, depends on chance and failed one publish build on `main`; the rerun passed.
 
@@ -81,12 +81,12 @@ Four recipes in `character-assets/ara/`, exported with `ara3d@0.34.0` (`--detail
 1. **Overlap.** The waterfront covers the Alimosho district's coordinates. They must not be loaded together.
 2. **Phone performance.** Overview shot: 2,912 draw calls and 1.31M triangles; at street level 820–1,210 draw calls and about 1.1–1.2M triangles. These are engine counts from a desktop OpenGL run, not phone frame rates.
 3. **Download size.** The GLB is git-ignored and would add tens of MB to the web build. It is now excluded from the web export (`export_presets.cfg`) until integration, and the workflow does not run the installer.
-4. **Entrances.** 26 buildings are blocked at the front by shopfronts, security grilles, window sills, tower ribs/frames, pavement or the shell itself. The art needs openings cut in the collision, and probably door meshes of their own.
+4. **Entrances.** 54 of the 57 buildings are blocked on a straight path through the front door. The art needs openings cut in it and door meshes of their own.
 5. **Stairs and lifts.** Risers are vertical (about 0.13–0.2 m). Block stair landing markers had 1.4–1.55 m headroom where probed. Tower corridor markers sit inside the lift/stair core mesh. Each needs checking and likely authored collision, or changes to the geometry.
 6. **Merged meshes.** Stairs, furniture and partitions are one mesh per building, so doors and breakables cannot be separated without splitting them.
 7. **Markers are not navigation.** Navigation meshes must be baked per floor from the collision.
 8. **Licences.** The environment is from a Higgsfield 3D Jutsu project; its terms for use in your game should be confirmed by you.
-9. **Tooling.** `walk` results use a straight path from 1 m outside the front bound to the entry marker. A "blocked" result does not rule out another way in.
+9. **Tooling.** The "Front entrance walk-in" column below measured only up to the entry marker, which for blocks is outside the front wall. Do not rely on it.
 
 ## 15. Recommended implementation sequence
 
@@ -103,7 +103,7 @@ Four recipes in `character-assets/ara/`, exported with `ara3d@0.34.0` (`--detail
 
 Made by `tools/audit_waterfront.gd` (re-run: `godot --headless --path . -s tools/audit_waterfront.gd -- out.json`). Screenshots: `docs/validation/lagos-waterfront-v41/`.
 
-| Building | Size W×H×D (m) | Centre x, z | Floor markers | Front entrance walk-in | Distinct floor heights |
+| Building | Size W×H×D (m) | Centre x, z | Floor markers | Path to entry marker (not an entrance test, see above) | Distinct floor heights |
 |---|---|---|---|---|---|
 | BLD_Block (old test interior) | 29.3×28.2×27.3 | -246, 60 | 0 | blocked: NG_Shopfront | 0 |
 | BLD_Block_001 | 24.4×20.3×26.3 | -186, 60 | 18 | blocked: NG_Shopfront_001 | 6 |

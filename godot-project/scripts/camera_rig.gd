@@ -70,6 +70,9 @@ func _process(delta: float) -> void:
 		_attach()
 		if player == null:
 			return
+	# Changing district, the old player is out of the world before it is freed.
+	if not player.is_inside_tree():
+		return
 	_add_buttons()
 	var on_foot := player.is_alive and not player.is_driving
 	var sprinting := player.sprint_toggle and Vector2(player.velocity.x, player.velocity.z).length() > 5.0

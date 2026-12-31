@@ -17,6 +17,8 @@ func _process(delta: float) -> void:
 		car = null
 		_controls = null
 		return
+	if not player.is_inside_tree():
+		return
 	if car == null:
 		if player.vehicle == null:
 			return

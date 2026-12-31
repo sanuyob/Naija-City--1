@@ -16,12 +16,12 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 14)
 	add_child(box)
 	_label(box, "URBAN STRIKE", 64, Color(1.0, 0.72, 0.22))
-	_label(box, "ALIMOSHO, LAGOS", 24, Color(0.7, 0.86, 0.95))
+	_label(box, "LAGOS WATERFRONT" if Travel.destination == Travel.WATERFRONT else "ALIMOSHO, LAGOS", 24, Color(0.7, 0.86, 0.95))
 	_label(box, "Building the district…", 22, Color(1, 1, 1, 0.7))
 	# Two drawn frames guarantee the screen is visible before the heavy work.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	get_tree().change_scene_to_file(GAME)
+	get_tree().change_scene_to_file(Travel.destination if Travel.destination != "" else GAME)
 
 func _label(box: VBoxContainer, text: String, font_size: int, colour: Color) -> void:
 	var label := Label.new()

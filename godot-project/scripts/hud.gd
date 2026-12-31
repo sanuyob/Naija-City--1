@@ -7,6 +7,8 @@ var drone: ReconDrone
 var holo_map: HoloMap
 var enemies: Array[RaiderAI] = []
 var controls: TouchControls
+## Which district the screen says you are in.
+var district_name := "Alimosho"
 
 var _canvas: Control
 var _toast := ""
@@ -199,7 +201,7 @@ func _process(delta: float) -> void:
 		player.touch_move = Vector2.ZERO
 	else:
 		player.touch_move = controls.stick
-	if not _victory and alive_count() == 0:
+	if not _victory and not enemies.is_empty() and alive_count() == 0:
 		_victory = true
 		show_toast("DISTRICT CLEARED", 9999.0)
 	var groups: Array
