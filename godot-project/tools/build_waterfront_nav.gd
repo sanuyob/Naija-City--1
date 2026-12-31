@@ -107,7 +107,7 @@ func _run() -> void:
 					faces.append_array([tri[1], tri[2], tri[3]])
 			var mesh := settings(bounds)
 			mesh.border_size = border
-			bake(faces, mesh, footprints)
+			bake(faces, mesh, footprints + ParkourRoutes.footprints().map(func(r: Rect2): return AABB(Vector3(r.position.x, 0, r.position.y), Vector3(r.size.x, 200, r.size.y))))
 			if mesh.get_polygon_count() > 0:
 				nav.streets[Vector2i(x, z)] = mesh
 	print("saved ", ResourceSaver.save(nav, OUT, ResourceSaver.FLAG_COMPRESS), ": ", nav.buildings.size(), " buildings, ", nav.streets.size(), " street tiles")

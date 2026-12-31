@@ -43,6 +43,7 @@ func _ready() -> void:
 	_build_ground()
 	for way: Array in SCAFFOLDS:
 		add_child(Scaffold.build(way[0], way[1]))
+	ParkourRoutes.build_all(self)
 	_build_navigation()
 	_spawn_player()
 	player.zip_lines = []

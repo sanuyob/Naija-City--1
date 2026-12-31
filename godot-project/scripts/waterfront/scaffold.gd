@@ -30,7 +30,7 @@ static func build(at: Vector3, rise: float) -> Node3D:
 		var back := DEPTH * (steps - 1 - level)
 		var middle := back + DEPTH * 0.5
 		_block(root, Vector3(0, top - 0.06, middle), Vector3(WIDTH, 0.12, DEPTH), wood)
-		_block(root, Vector3(0, top - FASCIA * 0.5, back + DEPTH - 0.04), Vector3(WIDTH, FASCIA, 0.08), wood)
+		_block(root, Vector3(0, top - FASCIA * 0.5, back + DEPTH - 0.06), Vector3(WIDTH, FASCIA, 0.12), wood)
 		for x: float in [-WIDTH * 0.5 + 0.06, WIDTH * 0.5 - 0.06]:
 			for z: float in [back + 0.06, back + DEPTH - 0.06]:
 				_tube(root, Vector3(x, 0, z), Vector3(x, top - 0.1, z), steel)
