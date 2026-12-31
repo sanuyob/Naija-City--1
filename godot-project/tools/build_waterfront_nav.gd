@@ -54,8 +54,8 @@ func _run() -> void:
 	var nav := WaterfrontNav.new()
 	# Every triangle, filed by the tile it stands in.
 	var everything: Array = []
-	for key: String in layout.collision:
-		var f: PackedVector3Array = layout.collision[key]
+	for key: String in layout.keys():
+		var f := layout.faces(key)
 		for t in range(0, f.size(), 3):
 			everything.append([AABB(f[t], Vector3.ZERO).expand(f[t + 1]).expand(f[t + 2]), f[t], f[t + 1], f[t + 2]])
 	var tiles := {}

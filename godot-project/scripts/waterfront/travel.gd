@@ -2,7 +2,7 @@ extends RefCounted
 class_name Travel
 ## Going between Alimosho and the waterfront: where to, and what comes along.
 
-const ART := "res://assets/environment/LagosWaterfront_v41.glb"
+const ART := "res://data/waterfront/art.res"
 const LAYOUT := "res://data/waterfront/layout.res"
 const NAV := "res://data/waterfront/nav.res"
 const HOME := "res://scenes/main.tscn"

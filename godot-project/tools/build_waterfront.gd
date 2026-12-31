@@ -6,6 +6,8 @@ extends SceneTree
 
 const ART := "res://assets/environment/LagosWaterfront_v41.glb"
 const OUT := "res://data/waterfront/layout.res"
+const ART_OUT := "res://data/waterfront/art.res"
+const CELL := 80.0
 const DOOR := Vector2(1.7, 2.45)
 ## Stair module, inside measure: across, along.
 const CORE := Vector2(3.1, 5.2)
@@ -226,6 +228,129 @@ func _blocks_lift(b: Dictionary, box: AABB) -> bool:
 				return true
 	return false
 
+## Bevels nobody can see make a box of forty triangles; this finds those.
+func _nearly_box(piece: Dictionary, world: Transform3D) -> bool:
+	if piece.tris.size() > 600:
+		return false
+	var box: AABB = piece.box
+	var verts: PackedVector3Array = piece.arrays[Mesh.ARRAY_VERTEX]
+	var slack := minf(0.09, box.size[box.size.min_axis_index()] * 0.3)
+	for i: int in piece.tris:
+		var v := world * verts[i]
+		for a in 3:
+			if minf(v[a] - box.position[a], box.end[a] - v[a]) > slack:
+				return false
+	return true
+
+## A material of its own. Its pictures are kept beside it, compressed and no
+## bigger than a phone needs, each once however many materials use it.
+func _own(material: Material, art: WaterfrontArt, seen: Dictionary) -> Material:
+	var copy: Material = material.duplicate()
+	if copy is BaseMaterial3D:
+		for slot in BaseMaterial3D.TEXTURE_MAX:
+			var texture: Texture2D = copy.get_texture(slot)
+			if texture == null:
+				continue
+			if not seen.has(texture):
+				var image := texture.get_image()
+				if image.is_compressed():
+					image.decompress()
+				image.clear_mipmaps()
+				var most := maxi(image.get_width(), image.get_height())
+				if most > 512:
+					image.resize(maxi(1, image.get_width() * 512 / most), maxi(1, image.get_height() * 512 / most))
+				seen[texture] = art.pictures.size()
+				art.pictures.append(image.save_webp_to_buffer(true, 0.8))
+			art.slots.append([art.materials.size(), slot, seen[texture]])
+			copy.set_texture(slot, null)
+	return copy
+
+## Everything that is drawn, gathered by place and material.
+func _make_art(meshes: Array, parts: Dictionary, cuts: Dictionary, owner_of: Dictionary, hidden: PackedStringArray) -> WaterfrontArt:
+	var art := WaterfrontArt.new()
+	var ids := {}
+	var seen := {}
+	var groups := {}
+	var leaves := 0
+	for node: MeshInstance3D in meshes:
+		var name := String(node.name)
+		if hidden.has(name):
+			continue
+		var items: Array = cuts.get(name, [])
+		if items.is_empty():
+			for piece: Dictionary in (parts[name] if parts.has(name) else pieces(node)):
+				items.append({"piece": piece, "boxes": [piece.box], "cut": false, "open": false, "clipped": []})
+		var world := node.global_transform
+		var turn := world.basis.inverse().transposed()
+		var inside: int = owner_of.get(name, -1)
+		var kind := "base"
+		if name.begins_with("VEG_"):
+			kind = "veg"
+		elif name.begins_with("DETAIL") or name.begins_with("NG_") or name.begins_with("P3_") or name.begins_with("OPT_"):
+			kind = "detail"
+		var lettering := name.containsn("text") or name.begins_with("SIGN")
+		for item: Dictionary in items:
+			var piece: Dictionary = item.piece
+			var box: AABB = piece.box
+			if piece.tris.is_empty() and not item.open and not item.cut:
+				continue
+			var most := box.size[box.size.max_axis_index()]
+			if most < 0.12 and not lettering:
+				continue
+			# Half the leaves, each a little bigger, read as the same crown.
+			var grow := 1.0
+			if kind == "veg" and most < 2.5:
+				leaves += 1
+				if leaves % 2 == 0:
+					continue
+				grow = 1.35
+			var material: Material = node.get_active_material(piece.surface)
+			if not ids.has(material):
+				ids[material] = art.materials.size()
+				art.materials.append(_own(material, art, seen))
+			var id: int = ids[material]
+			var centre := box.get_center()
+			var cell := Vector2i(floori(centre.x / CELL), floori(centre.z / CELL))
+			var key := "in %d" % inside if inside >= 0 else "%s %d %d" % [kind, cell.x, cell.y]
+			if not groups.has(key):
+				groups[key] = {"kind": kind, "interior": buildings[inside].name if inside >= 0 else "", "boxes": {}, "tris": {}}
+			var group: Dictionary = groups[key]
+			var as_box: bool = item.cut or (not item.open and (piece.simple or (not lettering and kind != "veg" and _nearly_box(piece, world))))
+			if as_box:
+				var list: PackedFloat32Array = group.boxes.get(id, PackedFloat32Array())
+				for part: AABB in item.boxes:
+					list.append_array([part.position.x, part.position.y, part.position.z, part.size.x, part.size.y, part.size.z])
+				group.boxes[id] = list
+				continue
+			var shaped: Array = group.tris.get(id, [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()])
+			var points: PackedVector3Array = shaped[0]
+			var normals: PackedVector3Array = shaped[1]
+			var uvs: PackedVector2Array = shaped[2]
+			if item.open:
+				for corner: Array in item.clipped:
+					points.append(corner[0])
+					normals.append(corner[1])
+					uvs.append(corner[2])
+			else:
+				var a: Array = piece.arrays
+				var source_uv = a[Mesh.ARRAY_TEX_UV]
+				for i: int in piece.tris:
+					var p: Vector3 = world * a[Mesh.ARRAY_VERTEX][i]
+					points.append(centre + (p - centre) * grow)
+					normals.append((turn * a[Mesh.ARRAY_NORMAL][i]).normalized())
+					uvs.append(source_uv[i] if source_uv != null and not source_uv.is_empty() else Vector2.ZERO)
+			group.tris[id] = [points, normals, uvs]
+	for key: String in groups:
+		var group: Dictionary = groups[key]
+		group.key = key
+		for id: int in group.tris:
+			var shaped: Array = group.tris[id]
+			var material: Material = art.materials[id]
+			var textured: bool = art.slots.any(func(slot): return slot[0] == id and slot[1] == BaseMaterial3D.TEXTURE_ALBEDO)
+			group.tris[id] = WaterfrontArt.pack(shaped[0], shaped[1], shaped[2] if textured else PackedVector2Array())
+		art.groups.append(group)
+	return art
+
 func _run() -> void:
 	scene = load(ART).instantiate()
 	root.add_child(scene)
@@ -320,6 +445,7 @@ func _run() -> void:
 	layout.hidden.append_array(layout_hidden)
 	var cuts := {}
 	var solid := {}
+	var solid_boxes := {}
 	for name: String in parts:
 		var inside: int = owner_of.get(name, -1)
 		var stairs_art: bool = name.begins_with("INT_") and name.containsn("Stair") and not name.containsn("Shaft")
@@ -440,8 +566,10 @@ func _run() -> void:
 				for corner: Array in item.clipped:
 					soup.append(corner[0])
 			elif piece.simple or item.cut or bar or (piece.tris.size() > 120 and maxf(span.x, maxf(span.y, span.z)) < 4.0):
+				var kept: PackedFloat32Array = solid_boxes.get(key, PackedFloat32Array())
 				for part: AABB in item.boxes:
-					soup.append_array(box_faces(part)[0])
+					kept.append_array([part.position.x, part.position.y, part.position.z, part.size.x, part.size.y, part.size.z])
+				solid_boxes[key] = kept
 			else:
 				var verts: PackedVector3Array = piece.arrays[Mesh.ARRAY_VERTEX]
 				var world: Transform3D = names[name].global_transform
@@ -450,55 +578,9 @@ func _run() -> void:
 			solid[key] = soup
 	layout.collision = solid
 
-	# New meshes for whatever was cut.
-	for name: String in cuts:
-		var node: MeshInstance3D = names[name]
-		var back := node.global_transform.affine_inverse()
-		var surfaces := {}
-		var counts := {}
-		for item: Dictionary in cuts[name]:
-			var piece: Dictionary = item.piece
-			var tool: SurfaceTool = surfaces.get(piece.surface)
-			if tool == null:
-				tool = SurfaceTool.new()
-				tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-				surfaces[piece.surface] = tool
-			if (not item.open and not item.boxes.is_empty() and not piece.tris.is_empty()) or not item.clipped.is_empty():
-				counts[piece.surface] = true
-			if item.open:
-				var turn := node.global_transform.basis.transposed()
-				for corner: Array in item.clipped:
-					tool.set_normal((turn * corner[1]).normalized())
-					tool.set_uv(corner[2])
-					tool.add_vertex(back * corner[0])
-			elif item.cut:
-				for part: AABB in item.boxes:
-					var faces := box_faces(part)
-					for i in faces[0].size():
-						var p: Vector3 = faces[0][i]
-						var n: Vector3 = faces[1][i]
-						tool.set_normal(n)
-						tool.set_uv(Vector2(p.z, p.y) if absf(n.x) > 0.5 else (Vector2(p.x, p.z) if absf(n.y) > 0.5 else Vector2(p.x, p.y)) )
-						tool.add_vertex(back * p)
-			else:
-				var a: Array = piece.arrays
-				var uvs = a[Mesh.ARRAY_TEX_UV]
-				for i: int in piece.tris:
-					tool.set_normal(a[Mesh.ARRAY_NORMAL][i])
-					tool.set_uv(uvs[i] if uvs != null and not uvs.is_empty() else Vector2.ZERO)
-					tool.add_vertex(a[Mesh.ARRAY_VERTEX][i])
-		var by_surface := {}
-		for s: int in surfaces:
-			var tool: SurfaceTool = surfaces[s]
-			if not counts.has(s):
-				continue
-			tool.index()
-			tool.generate_tangents()
-			var made := tool.commit()
-			if made and made.get_surface_count() > 0:
-				by_surface[s] = made
-		layout.recut[name] = by_surface
-
+	layout.boxes = solid_boxes
+	var art := _make_art(meshes, parts, cuts, owner_of, layout.hidden)
+	print("art saved ", ResourceSaver.save(art, ART_OUT, ResourceSaver.FLAG_COMPRESS))
 	for b: Dictionary in buildings:
 		layout.buildings.append(b)
 	# Where there is land to stand on.
@@ -515,22 +597,8 @@ func _run() -> void:
 	var total := 0
 	for key: String in solid:
 		total += solid[key].size() / 3
-	print("saved ", error, ": ", buildings.size(), " buildings, ", total, " collision triangles, ", layout.recut.size(), " meshes recut, ", layout.hidden.size(), " hidden")
+	print("saved ", error, ": ", buildings.size(), " buildings, ", total, " collision triangles, ", cuts.size(), " meshes recut, ", layout.hidden.size(), " hidden")
 	for b: Dictionary in buildings:
 		if b.name in ["BLD_Block", "BLD_Block_003", "BLD_Block_001", "HERO_Tower", "HERO_Tower_003"]:
 			print(b.name, " floors ", b.floors.size(), " ", b.floors.slice(0, 3), " door ", b.door, " stair ", b.stair.position, " lifts ", b.lifts)
-	var heavy := {}
-	for name: String in parts:
-		var sum := 0
-		for piece: Dictionary in parts[name]:
-			var span: Vector3 = piece.box.size
-			if not (piece.simple or (piece.tris.size() > 120 and maxf(span.x, maxf(span.y, span.z)) < 4.0)):
-				sum += piece.tris.size() / 3
-		var kind := name.get_slice("_0", 0).left(16)
-		heavy[kind] = heavy.get(kind, 0) + sum
-	var order := heavy.keys()
-	order.sort_custom(func(a, b): return heavy[a] > heavy[b])
-	for kind: String in order.slice(0, 8):
-		print("  triangles from ", kind, ": ", heavy[kind])
-	print("no floors: ", buildings.filter(func(b): return b.floors.is_empty()).map(func(b): return b.name), "  no stair: ", buildings.filter(func(b): return b.stair.size == Vector3.ZERO).size(), "  with lift: ", buildings.filter(func(b): return not b.lifts.is_empty()).size())
 	quit()

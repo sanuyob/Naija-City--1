@@ -13,6 +13,10 @@ Branch `feature/lagos-waterfront-environment-v41`, Godot 4.8 stable. Run on a Li
 
 Made at build time by `tools/build_waterfront.gd`; the GLB is not edited. The art's block stairs could not be climbed (flights intersect, no openings in floors), so they are hidden and replaced. Parked cars, a shop, street scenery, furniture and beams that were drawn inside doorways, lift fronts, stairwells or lobbies are cut away or removed.
 
+## Size and drawing cost
+
+The game ships `data/waterfront/art.res` (7.3 MB) in place of the 95 MB GLB: boxes stored as a corner and size, bevels squared off, half the leaves (each larger), corners packed, pictures capped at 512 px, plain colours merged. The web package is 57 MB against 48 MB without the district, and loads in headless Chromium without errors. At five street spots on the phone (LOW) setting: 544–629 draw calls and about 0.57 million triangles. The audit measured the untreated art at 820–1,210 and 1.1–1.2 million, under different settings, so treat the comparison as rough.
+
 ## Results: all 57 buildings
 
 `tests/test_waterfront.gd -- all`: 444 checks passed, 0 failed. The real player walks and taps the on-screen USE and lift buttons. Navigation is checked as a route query to every floor, and walked from the street to the foot of the stairs; no NPC has walked it, since there are none in the district yet.
@@ -81,8 +85,7 @@ Also: `tests/test_travel.gd` (gate both ways, on foot and by car) 10 of 10, and 
 
 ## Not done
 
-- **Not in the web build.** The art is 95 MB and is excluded from the export, so phones do not get the district or the gate yet.
-- **No phone performance work.** The art still needs merging and LODs (see the audit).
+- **Not measured on a phone.** Engine counts below are from a desktop software renderer.
 - Lobbies and rooms were not each explored; furniture can still be awkward.
 - Balconies and rooftops have no walking routes yet; they belong with parkour (Prompt 3).
 - NPCs do not use the lifts, and there are no NPCs in the district yet (Prompt 5).

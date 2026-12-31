@@ -69,43 +69,30 @@ func _ready() -> void:
 	Quality.apply(self)
 
 func _build_art() -> void:
-	art = load(Travel.ART).instantiate()
+	var drawn: WaterfrontArt = load(Travel.ART)
+	drawn.dress()
+	art = Node3D.new()
+	art.name = "Art"
 	add_child(art)
-	for extra: Node in art.find_children("*", "Light3D", true, false) + art.find_children("*", "Camera3D", true, false) + art.find_children("*", "AnimationPlayer", true, false):
-		extra.queue_free()
-	var named := {}
-	for node: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
-		named[String(node.name)] = node
-	for name: String in layout.hidden:
-		named[name].visible = false
-	for name: String in layout.recut:
-		var node: MeshInstance3D = named[name]
-		var old: Mesh = node.mesh
-		var mesh := ArrayMesh.new()
-		for surface: int in layout.recut[name]:
-			var part: ArrayMesh = layout.recut[name][surface]
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.surface_get_arrays(0))
-			mesh.surface_set_material(mesh.get_surface_count() - 1, old.surface_get_material(surface))
-		node.mesh = mesh
 	_stair_look = StandardMaterial3D.new()
 	_stair_look.albedo_color = Color(0.62, 0.6, 0.56)
 	_stair_look.roughness = 0.9
-	# Small and repeated things are not drawn from across the district.
-	for name: String in named:
-		var node: MeshInstance3D = named[name]
-		if name.begins_with("VEG_"):
-			node.visibility_range_end = 120.0
-		elif name.begins_with("DETAIL") or name.begins_with("NG_") or name.begins_with("P3_") or name.begins_with("OPT_"):
-			node.visibility_range_end = 220.0
 	for record: Dictionary in layout.buildings:
 		_records[record.name] = record
-		var inside: Array = []
-		for name: String in record.interior:
-			if named.has(name):
-				named[name].visible = false
-				if not layout.hidden.has(name):
-					inside.append(named[name])
-		_interiors[record.name] = inside
+		_interiors[record.name] = []
+	# Small and repeated things are not drawn from across the district. A group
+	# covers a square 80 m across, so its range is measured with that in mind.
+	Quality.load_choice()
+	var ranges := {"veg": 110.0, "detail": 170.0} if Quality.low else {"veg": 170.0, "detail": 260.0}
+	for group: Dictionary in drawn.groups:
+		var node := MeshInstance3D.new()
+		node.mesh = drawn.mesh_of(group)
+		art.add_child(node)
+		if group.interior != "":
+			node.visible = false
+			_interiors[group.interior].append(node)
+		elif ranges.has(group.kind):
+			node.visibility_range_end = ranges[group.kind]
 
 func _build_ground() -> void:
 	var land := AABB(Vector3(-352.0, GROUND - 2.0, -150.0), Vector3(704.0, 2.0, 247.0))
@@ -149,12 +136,13 @@ func _box_body(box: AABB) -> void:
 	add_child(body)
 
 func _soup(parent: Node3D, key: String) -> void:
-	if not layout.collision.has(key):
-		return
 	if not _shapes.has(key):
+		var triangles := layout.faces(key)
+		if triangles.is_empty():
+			return
 		var faces := ConcavePolygonShape3D.new()
 		faces.backface_collision = true
-		faces.set_faces(layout.collision[key])
+		faces.set_faces(triangles)
 		_shapes[key] = faces
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -226,7 +214,7 @@ func stream(at_once := false) -> void:
 		var drawn := away < 14.0
 		for node: MeshInstance3D in _interiors[record.name]:
 			node.visible = drawn
-	for key: String in layout.collision:
+	for key: String in layout.keys():
 		if not key.begins_with("street_"):
 			continue
 		var centre := Vector2((float(key.get_slice("_", 1)) + 0.5) * 80.0, (float(key.get_slice("_", 2)) + 0.5) * 80.0)
