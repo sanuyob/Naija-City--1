@@ -135,10 +135,10 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	query.exclude = [player.get_rid()]
 	return player.get_world_3d().direct_space_state.intersect_ray(query)
 
-## True when a standing body fits with its feet at this point.
-func fits(at: Vector3, height := 1.7) -> bool:
+## True when the player's own body fits with its feet at this point.
+func fits(at: Vector3, height := 1.82) -> bool:
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.3
+	shape.radius = 0.34
 	shape.height = height
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
@@ -755,7 +755,7 @@ func _advance(delta: float, input: Vector3, jump: bool, drop: bool) -> void:
 			if u >= 1.0:
 				_finish(4.0)
 		"slide":
-			var headroom := fits(player.global_position, 1.75)
+			var headroom := fits(player.global_position)
 			var speed := maxf(2.6, _velocity.length() - 5.0 * delta)
 			_velocity = _into * speed
 			player.velocity = Vector3(_velocity.x, -4.0, _velocity.z)
