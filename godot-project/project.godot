@@ -18,6 +18,7 @@ Grab="*res://scripts/grab.gd"
 AimLock="*res://scripts/aim_lock.gd"
 HudSkin="*res://scripts/hud_art.gd"
 Roadster="*res://scripts/roadster.gd"
+PerfOverlay="*res://scripts/perf_overlay.gd"
 
 [display]
 window/size/viewport_width=1280
@@ -65,6 +66,7 @@ interact={
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 textures/default_filters/use_nearest_mipmap_filter=false
 textures/default_filters/anisotropic_filtering_level=4
 environment/defaults/default_clear_color=Color(0.52, 0.63, 0.7, 1)
