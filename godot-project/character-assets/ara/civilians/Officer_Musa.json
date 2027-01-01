@@ -1,0 +1,53 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Officer_Musa",
+    "seed": 107,
+    "gender": 1,
+    "ageYears": 34,
+    "weight": 0.52,
+    "muscle": 0.65,
+    "height": 0.64,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#e6d2c0",
+    "eyes": "darkbrown",
+    "hair": "buzz",
+    "hairColor": "#15110e",
+    "facialHair": "none",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "uniform_shirt_long",
+    "jacket": "none",
+    "bottom": "uniform_trousers",
+    "shoes": "combat_boots",
+    "hat": "none",
+    "accessories": [
+      "beret",
+      "utility_belt",
+      "police_badge",
+      "police_nameplate"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none",
+    "garmentStyles": {
+      "uniform_shirt_long": {
+        "color": "#14171d"
+      },
+      "uniform_trousers": {
+        "color": "#14171d"
+      }
+    }
+  }
+}

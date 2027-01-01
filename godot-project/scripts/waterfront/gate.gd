@@ -6,6 +6,9 @@ var player: UrbanPlayer
 var leads_to := ""
 var title := ""
 var _armed := false
+## Shut until something is done; `title` then says what.
+var locked := false
+var _signs: Array[Label3D] = []
 
 func _ready() -> void:
 	var steel := StandardMaterial3D.new()
@@ -32,6 +35,13 @@ func _ready() -> void:
 		label.position = Vector3(0, 5.5, side)
 		label.rotation.y = 0.0 if side > 0.0 else PI
 		add_child(label)
+		_signs.append(label)
+
+func open_up(name_of: String) -> void:
+	locked = false
+	title = name_of
+	for label in _signs:
+		label.text = name_of
 
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(player):
@@ -41,6 +51,6 @@ func _physics_process(_delta: float) -> void:
 	# Not until they have been clear of it once, so an arrival is not sent back.
 	if not under:
 		_armed = _armed or absf(at.z) > 3.0
-	elif _armed:
+	elif _armed and not locked:
 		_armed = false
 		Travel.go(player, leads_to)

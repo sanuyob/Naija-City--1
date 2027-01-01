@@ -27,6 +27,9 @@ func walk(x: float, z: float, seconds: float) -> void:
 		await frames(1)
 
 func _run() -> void:
+	# The road over opens once mission 1 has been done; that is tested elsewhere.
+	Progress.record(1, 3)
+	Mission.calm = true
 	root.size = Vector2i(1280, 720)
 	Travel.destination = ""
 	Travel.carried = {}

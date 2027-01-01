@@ -605,6 +605,7 @@ func _fire_weapon() -> void:
 	ammo_changed.emit(ammo, reserve_ammo)
 	weapon_fired.emit()
 	get_tree().call_group("enemies", "hear_noise", global_position, 45.0)
+	get_tree().call_group("crowd", "sound", "gunshot", global_position)
 
 func _on_bullet_wounded(target: Node, region: String, amount: int, killed: bool, point: Vector3) -> void:
 	hit_confirmed.emit(region, amount, killed, target as Node3D, point)

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Guard_Okon",
+    "seed": 108,
+    "gender": 1,
+    "ageYears": 40,
+    "weight": 0.6,
+    "muscle": 0.6,
+    "height": 0.58,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#dcc6b2",
+    "eyes": "darkbrown",
+    "hair": "skin_cut",
+    "hairColor": "#15110e",
+    "facialHair": "goatee",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "uniform_shirt",
+    "jacket": "none",
+    "bottom": "uniform_trousers",
+    "shoes": "combat_boots",
+    "hat": "baseball_cap",
+    "accessories": [
+      "utility_belt",
+      "earpiece"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none",
+    "garmentStyles": {
+      "uniform_shirt": {
+        "color": "#3a4657"
+      },
+      "uniform_trousers": {
+        "color": "#3a4657"
+      }
+    }
+  }
+}

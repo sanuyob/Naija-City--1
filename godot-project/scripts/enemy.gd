@@ -479,6 +479,7 @@ func _fire_round() -> void:
 	visual.shoot()
 	Effects.muzzle_flash(visual.muzzle, Color(1.0, 0.4, 0.15))
 	Effects.sound(get_parent(), "shot", muzzle, -9.0)
+	get_tree().call_group("crowd", "sound", "gunshot", muzzle)
 
 # ------------------------------------------------------------- hand to hand
 
