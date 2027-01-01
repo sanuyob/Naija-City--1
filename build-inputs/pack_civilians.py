@@ -45,7 +45,7 @@ for path in sorted(Path(sys.argv[1]).glob("*.glb")):
         index = image["bufferView"]
         picture = Image.open(io.BytesIO(views[index]))
         name = image.get("name", "")
-        limit = 768 if name.startswith("skin_") and "rough" not in name else 128 if name.startswith(("teeth", "eyelash", "eyebrow", "eyes")) else 256
+        limit = 512 if name.startswith("skin_") and "rough" not in name else 128 if name.startswith(("teeth", "eyelash", "eyebrow", "eyes")) else 192
         if max(picture.size) > limit:
             picture.thumbnail((limit, limit), Image.LANCZOS)
         out = io.BytesIO()

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import bpy
 
-TARGET = 13000
+TARGET = 8000
 
 for path in sorted(Path(sys.argv[sys.argv.index("--") + 1]).glob("*.glb")):
     bpy.ops.wm.read_factory_settings(use_empty=True)
