@@ -634,7 +634,7 @@ func try_enter_or_exit_vehicle() -> void:
 		return
 	if not is_alive or not is_instance_valid(vehicle) or vehicle.get_condition() <= 0.0:
 		return
-	if global_position.distance_to(vehicle.global_position) <= 4.5:
+	if global_position.distance_to(vehicle.global_position) <= vehicle.reach():
 		is_driving = true
 		fire_down = false
 		vehicle.driver = self
@@ -649,8 +649,14 @@ func try_enter_or_exit_vehicle() -> void:
 func exit_vehicle() -> void:
 	if not is_driving:
 		return
-	var side := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
-	global_position = vehicle.global_position + side * -2.2 + Vector3.UP * 0.3
+	var spot := vehicle.exit_spot(look_yaw)
+	if not spot.is_finite():
+		# Nowhere to stand: out on the water, or high in the air.
+		if is_alive and vehicle.condition > 0.0:
+			combat_call.emit("NOWHERE TO GET OUT")
+			return
+		spot = vehicle.global_position + Vector3.UP * 0.5
+	global_position = spot
 	velocity = Vector3.ZERO
 	vehicle.set_controls(0.0, 0.0, true)
 	vehicle.set_thrust_pressed(false)

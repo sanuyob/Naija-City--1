@@ -175,6 +175,21 @@ func bind_thruster_meshes(root: Node) -> void:
 		if name == "KORA_A9_GT_BODY" or name.contains("BONNET") or name.contains("BUMPER"):
 			_damage_meshes.append(mesh_node)
 
+## How near the player must be to get in, and how the camera follows.
+func reach() -> float:
+	return 4.5
+
+func view_arm() -> float:
+	return 7.0
+
+func view_height() -> float:
+	return 2.1
+
+## Where the driver is set down.
+func exit_spot(look_yaw: float) -> Vector3:
+	var side := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
+	return global_position + side * -2.2 + Vector3.UP * 0.3
+
 func set_controls(throttle: float, steering_value: float, braking: bool) -> void:
 	throttle_input = clampf(throttle, -1.0, 1.0)
 	steering_input = clampf(steering_value, -1.0, 1.0)

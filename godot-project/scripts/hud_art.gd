@@ -34,7 +34,7 @@ func _has_art() -> bool:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	if not is_instance_valid(hud):
+	if not is_instance_valid(hud) or (is_instance_valid(hud.player) and not hud.player.is_inside_tree()):
 		_wired = null
 		_reached = false
 		return
@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 		if _glass.has(id):
 			_glass[id].position = controls.centre_of(id) - _glass[id].size * 0.5
 	var at := hud.player.global_position
-	var in_yard := at.z > 33.0 and at.z < 61.0 and absf(at.x) < 15.0
+	var in_yard := hud.district_name == "Alimosho" and at.z > 33.0 and at.z < 61.0 and absf(at.x) < 15.0
 	if in_yard and not _was_in_yard:
 		_yard_time = 3.5
 		_reached = true
@@ -168,11 +168,17 @@ func _compass(x: float, yaw: float) -> void:
 	skin.draw_arc(Vector2(48, 160), 15.0, 0, TAU, 32, GOLD, 3.0, true)
 	super._text(Vector2(44, 168), "!", 22, GOLD)
 	super._text(Vector2(72, 167), "Main Mission", 21, GOLD)
-	super._text(Vector2(72, 193), "Explore Alimosho", 19)
-	super._text(Vector2(40, 217), "Reach the Parkour Yard (%d / 1)" % int(_reached), 15, GOLD if _reached else Color.WHITE)
+	var home := hud.district_name == "Alimosho"
+	super._text(Vector2(72, 193), "Explore " + hud.district_name, 19)
+	if home:
+		super._text(Vector2(40, 217), "Reach the Parkour Yard (%d / 1)" % int(_reached), 15, GOLD if _reached else Color.WHITE)
 	super._text(Vector2(40, 237), "Hostiles left: %d" % hud.alive_count(), 15)
 	skin.draw_colored_polygon(PackedVector2Array([Vector2(x - 9, 6), Vector2(x + 9, 6), Vector2(x, 19)]), GOLD)
-	_image("05_location_safe_zone", Rect2(x - 101, 50, 202, 40))
+	if home:
+		_image("05_location_safe_zone", Rect2(x - 101, 50, 202, 40))
+	else:
+		super._panel(Rect2(x - 101, 50, 202, 32))
+		super._text(Vector2(x - 101, 72), hud.district_name + ", Lagos", 18, Color.WHITE, 202)
 	_image("07_cash_balance", Rect2(skin.size.x - 376, 24, 170, 40))
 	if _yard_time > 0.0:
 		_image("06_parkour_yard_banner", Rect2(x - 190, 128, 380, 120))

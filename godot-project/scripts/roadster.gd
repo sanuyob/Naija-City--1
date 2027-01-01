@@ -17,8 +17,18 @@ func _process(delta: float) -> void:
 		car = null
 		_controls = null
 		return
+	if not player.is_inside_tree():
+		return
+	# The player may now be beside another vehicle.
+	if car != null and player.vehicle != car and not player.is_driving:
+		if _controls != null:
+			_controls.groups.erase("kora")
+		hovering = false
+		fans = false
+		car = null
+		_controls = null
 	if car == null:
-		if player.vehicle == null:
+		if player.vehicle == null or player.vehicle is FleetVehicle:
 			return
 		car = player.vehicle
 		hovering = false
@@ -32,9 +42,10 @@ func _process(delta: float) -> void:
 		return
 	if _controls == null:
 		_controls = hud.controls
-		for id in ["hover", "hop", "fans"]:
-			_controls._add(id, id.to_upper(), Vector2.ZERO, 44, Color(0.1, 0.45, 0.85), "kora")
-		_controls.pressed.connect(use)
+		if not _controls.buttons.has("hover"):
+			for id in ["hover", "hop", "fans"]:
+				_controls._add(id, id.to_upper(), Vector2.ZERO, 44, Color(0.1, 0.45, 0.85), "kora")
+			_controls.pressed.connect(use)
 	var spots := {"hover": Vector2(70, 320), "hop": Vector2(172, 320), "fans": Vector2(274, 320)}
 	for id in spots:
 		_controls.buttons[id].from = spots[id] - _controls.size

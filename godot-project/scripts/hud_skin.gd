@@ -210,7 +210,7 @@ func _compass(x: float, yaw: float) -> void:
 		var off := wrapf(i * PI / 4.0 + yaw, -PI, PI) * 150.0
 		if absf(off) < 160.0:
 			_text(Vector2(x + off - 20, 38), names[i], 19, ORANGE if i == 0 else Color.WHITE, 40)
-	_text(Vector2(x - 150, 72), "Alimosho, Lagos", 18, Color.WHITE, 300)
+	_text(Vector2(x - 150, 72), hud.district_name + ", Lagos", 18, Color.WHITE, 300)
 
 func _minimap(rect: Rect2) -> void:
 	_panel(rect, Color(CYAN, 0.8))

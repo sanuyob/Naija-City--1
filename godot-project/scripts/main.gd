@@ -36,8 +36,26 @@ func _ready() -> void:
 	_spawn_recon_gear()
 	_spawn_hud()
 	_link_fighters()
+	_open_gate()
 	# Show the first playable frame before doing CPU-heavy scenery batching.
 	call_deferred("_optimise_after_first_frame")
+
+## The road to the waterfront, at the south end of the main road.
+func _open_gate() -> void:
+	if not Travel.open():
+		return
+	var gate := DistrictGate.new()
+	gate.name = "Waterfront_Gate"
+	gate.player = player
+	gate.leads_to = Travel.WATERFRONT
+	gate.title = "LAGOS WATERFRONT"
+	gate.position = Vector3(0, 0, -57)
+	add_child(gate)
+	# Back from the waterfront, you step out beside the gate you left by.
+	if not Travel.carried.is_empty():
+		player.global_position = Vector3(0, 0.2, -50)
+		player.reset_fall()
+	Travel.arrive(player)
 
 func _optimise_after_first_frame() -> void:
 	await get_tree().process_frame
