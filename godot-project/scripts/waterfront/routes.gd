@@ -107,12 +107,13 @@ class Kit:
 		var basis := Basis(Quaternion(Vector3.UP, up)) if absf(up.dot(Vector3.UP)) < 0.999 else Basis()
 		add(mesh, Transform3D(basis, from.lerp(to, 0.5)), look)
 
-	func done() -> Node3D:
+	## reach: how far off it is still drawn; 0 for always.
+	func done(reach := 170.0) -> Node3D:
 		for look: Material in tools:
 			var instance := MeshInstance3D.new()
 			instance.mesh = tools[look].commit()
 			instance.material_override = look
-			instance.visibility_range_end = 170.0
+			instance.visibility_range_end = reach
 			root.add_child(instance)
 		return root
 

@@ -109,7 +109,7 @@ func _build_jetty() -> void:
 	# Rails on the land side only.
 	kit.block(Vector3(108, PONTOON + 0.5, 98.95), Vector3(104, 0.08, 0.08), looks.yellow)
 	kit.block(Vector3(52, GROUND + 0.55, 97.4), Vector3(9, 1.1, 0.1), looks.steel)
-	add_child(kit.done())
+	add_child(kit.done(420.0))
 
 func _build_airfield() -> void:
 	var looks := ParkourRoutes.Looks.new()
@@ -130,7 +130,7 @@ func _build_airfield() -> void:
 	for x in range(100, 161, 30):
 		kit.tube(Vector3(-305, -4, x), Vector3(-305, y, x), looks.steel, 0.4)
 		kit.tube(Vector3(-295, -4, x), Vector3(-295, y, x), looks.steel, 0.4)
-	add_child(kit.done())
+	add_child(kit.done(0.0))
 
 # ------------------------------------------------------------------- running
 
