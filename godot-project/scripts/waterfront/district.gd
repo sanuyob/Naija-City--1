@@ -23,6 +23,7 @@ var _shapes: Dictionary = {}
 var _stair_look: Material
 var _records: Dictionary = {}
 var _controls: TouchControls
+var fleet: DistrictFleet
 ## What USE would do now: a door, or a lift and how.
 var usable: Variant = null
 var _since := 0.0
@@ -65,6 +66,12 @@ func _ready() -> void:
 	gate.rotation.y = PI * 0.5
 	add_child(gate)
 	stream(true)
+	fleet = DistrictFleet.new()
+	fleet.player = player
+	fleet.hud = hud
+	fleet.vehicle_hud = vehicle_hud
+	fleet.kora = car
+	add_child(fleet)
 	Travel.arrive(player)
 	Quality.load_choice()
 	Quality.apply(self)
@@ -98,8 +105,12 @@ func _build_art() -> void:
 func _build_ground() -> void:
 	var land := AABB(Vector3(-352.0, GROUND - 2.0, -150.0), Vector3(704.0, 2.0, 247.0))
 	_box_body(land)
-	# Kept off the water and in the district.
-	for side: AABB in [AABB(Vector3(-354, GROUND, -152), Vector3(708, 4, 2)), AABB(Vector3(-354, GROUND, 97), Vector3(708, 1.2, 2)),
+	# Kept off the water and in the district, but for the causeway and jetty.
+	var from := -354.0
+	for gap: Vector2 in DistrictFleet.GAPS + [Vector2(354, 354)]:
+		_box_body(AABB(Vector3(from, GROUND, 97), Vector3(gap.x - from, 1.2, 0.6)))
+		from = gap.y
+	for side: AABB in [AABB(Vector3(-354, GROUND, -152), Vector3(708, 4, 2)),
 			AABB(Vector3(-354, GROUND, -152), Vector3(2, 4, 251)), AABB(Vector3(352, GROUND, -152), Vector3(2, 4, 251))]:
 		_box_body(side)
 
@@ -298,8 +309,9 @@ func _physics_process(delta: float) -> void:
 			doorways[name].enabled = door.open_amount > 0.8
 	usable = _find_usable()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_show_buttons()
+	fleet.tick(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact"):

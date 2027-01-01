@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 	_was_at = at
 	_foot_y = at.y if jumped or absf(at.y - _foot_y) > 1.0 else lerpf(_foot_y, at.y, 1.0 - exp(-25.0 * delta))
 	var cockpit := player.is_driving and is_instance_valid(player.vehicle) and player.vehicle.camera_mode == 1
-	var height := (1.02 if cockpit else 2.1) if player.is_driving else 1.55
+	var height := (1.02 if cockpit else player.vehicle.view_height()) if player.is_driving else 1.55
 	if fpp:
 		height = (player._collision.shape as CapsuleShape3D).height * 0.92
 	_height = lerpf(_height, height, 1.0 - exp(-18.0 * delta))
@@ -119,7 +119,7 @@ func _process(delta: float) -> void:
 	var fov := 68.0
 	var near := 0.08
 	if player.is_driving:
-		distance = 0.0 if cockpit else CAR_ARM
+		distance = 0.0 if cockpit else player.vehicle.view_arm()
 		near = 0.035 if cockpit else 0.08
 		var speed_mix := clampf(player.vehicle.get_speed_kph() / 1000.0, 0.0, 1.0) if is_instance_valid(player.vehicle) else 0.0
 		fov = lerpf(76.0 if cockpit else 72.0, 91.0, speed_mix)

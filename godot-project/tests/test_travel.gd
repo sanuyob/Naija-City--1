@@ -56,8 +56,12 @@ func _run() -> void:
 
 	# By car: put it on the road short of the arch and roll it through.
 	var car: Node3D = game.car
+	# The boss walks this road and shoves whatever is set down on him.
+	for enemy in get_nodes_in_group("enemies"):
+		enemy.queue_free()
 	car.global_position = Vector3(0, 0.8, -46)
 	car.rotation = Vector3.ZERO
+	car.linear_velocity = Vector3.ZERO
 	player.global_position = car.global_position + Vector3(2.0, 0.0, 0.0)
 	await frames(30)
 	player.try_enter_or_exit_vehicle()

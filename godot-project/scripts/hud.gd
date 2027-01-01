@@ -213,7 +213,7 @@ func _process(delta: float) -> void:
 		groups = ["foot"]
 		if player.in_brawl():
 			groups.append("brawl")
-		if is_instance_valid(vehicle) and player.global_position.distance_to(vehicle.global_position) <= 4.5:
+		if is_instance_valid(vehicle) and player.global_position.distance_to(vehicle.global_position) <= vehicle.reach():
 			groups.append("car")
 	if _victory:
 		groups.append("victory")

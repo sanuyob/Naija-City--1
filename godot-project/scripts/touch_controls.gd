@@ -97,7 +97,14 @@ func centre_of(id: String) -> Vector2:
 func is_shown(id: String) -> bool:
 	return visible and groups.has(buttons[id].group)
 
+## Groups a district keeps showing whatever the HUD asks for, so that a finger
+## held on one of their buttons is not let go every frame.
+var extra: Array = []
+
 func set_groups(value: Array) -> void:
+	for group in extra:
+		if not value.has(group):
+			value.append(group)
 	if value == groups:
 		return
 	groups = value
