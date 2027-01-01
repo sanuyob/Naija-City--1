@@ -78,19 +78,20 @@ func _run() -> void:
 	# Senses.
 	var spot := Vector3(-60.0, 3.18, 29.5)
 	await place(spot + Vector3(0, 0.07, 0))
-	var watcher := one("Emeka", "office", 3, spot + Vector3(0, 0, -12), PI)
+	# Along the pavement: there are buildings to either side of it.
+	var watcher := one("Emeka", "office", 3, spot + Vector3(-12, 0, 0), -PI * 0.5)
 	await frames(3)
 	check(watcher.sees(player.global_position), "sees him in front")
-	watcher.rotation.y = 0.0
+	watcher.rotation.y = PI * 0.5
 	check(not watcher.sees(player.global_position), "not behind their back")
-	watcher.rotation.y = PI
+	watcher.rotation.y = -PI * 0.5
 	var wall := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = BoxShape3D.new()
-	shape.shape.size = Vector3(8, 4, 0.4)
+	shape.shape.size = Vector3(0.4, 4, 8)
 	wall.add_child(shape)
 	district.add_child(wall)
-	wall.global_position = spot + Vector3(0, 2, -6)
+	wall.global_position = spot + Vector3(-6, 2, 0)
 	await frames(3)
 	check(not watcher.sees(player.global_position), "nor through a wall")
 	wall.queue_free()
@@ -147,12 +148,13 @@ func _run() -> void:
 	await clear()
 
 	# A greeting, a chat, a hand up.
+	await place(spot + Vector3(0, 0.07, 0))
 	await frames(60)
-	var friend := one("Ngozi", "office", 2, spot + Vector3(0, 0, -2.5), PI)
+	var friend := one("Ngozi", "office", 2, spot + Vector3(-2.5, 0, 0), -PI * 0.5)
 	friend.friendly = 1.0
 	friend.state = "do"
 	await frames(30)
-	check(friend.state == "greet", "the friendly say hello", friend.state)
+	check(friend.state == "greet", "the friendly say hello", "%s sees %s at %s, him %s" % [friend.state, friend.sees(player.global_position), friend.global_position, player.global_position])
 	await clear()
 	var a := one("Aunty_Kemi", "trader", 8, spot + Vector3(12, 0, 0))
 	var b := one("Baba_Sule", "elder", 9, spot + Vector3(13.6, 0, 0))
