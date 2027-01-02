@@ -32,6 +32,12 @@ const BOSS_ARTS := {
 	"taekwondo": [["round_kick", "spin_kick"], ["front_kick", "axe_kick"], ["jab", "round_kick", "axe_kick"]],
 }
 
+## Below this share of his health a raider falls back, once.
+const RETREAT_HEALTH := 0.35
+## Seconds between two shouts from the squad.
+const CALL_GAP := 6.0
+static var _quiet_until := 0
+
 ## Only one raider presses the attack at a time; the rest circle.
 static var _attacker: RaiderAI
 
@@ -46,6 +52,12 @@ var visual: CharacterVisual
 ## Ara model this raider wears, set by main.gd. Empty picks the default.
 var character := ""
 var shots_fired := 0
+## Working round the side while another raider keeps the operator busy.
+var flanking := false
+## Hurt badly enough to have pulled back.
+var fell_back := false
+## The last thing this raider shouted.
+var last_call := ""
 var crouched := false
 ## Seconds left during which the drone keeps this raider outlined.
 var tagged_time := 0.0
@@ -184,10 +196,12 @@ func forget_target() -> void:
 	sees_target = false
 	_has_cover = false
 	crouched = false
+	flanking = false
 	_go_to(_home)
 
 func _investigate(at: Vector3) -> void:
 	state = State.INVESTIGATE
+	flanking = false
 	last_known = at
 	_wait = 0.0
 	_go_to(at)
@@ -236,16 +250,20 @@ func _arrived() -> bool:
 	return offset.length() < 0.8 or (_path.size() > 0 and _path_index >= _path.size())
 
 ## Somewhere close that puts an obstacle between this raider and the player.
-func _find_cover() -> Variant:
+## A raider falling back wants distance more than a short walk.
+func _find_cover(falling_back := false) -> Variant:
 	var best: Variant = null
 	var best_score := 1e9
+	var now := global_position.distance_to(last_known)
 	for obstacle in cover_points:
 		var away: Vector3 = obstacle - last_known
 		away.y = 0.0
 		var spot: Vector3 = obstacle + away.normalized() * 1.25
 		var walk := global_position.distance_to(spot)
 		var range_to_player := spot.distance_to(last_known)
-		if walk > 14.0 or range_to_player < 6.0 or range_to_player > attack_range:
+		if walk > (20.0 if falling_back else 14.0) or range_to_player < 6.0 or range_to_player > attack_range:
+			continue
+		if falling_back and range_to_player < now + 2.0:
 			continue
 		if _line_clear(spot + Vector3.UP * 0.55, last_known + Vector3.UP * 1.4):
 			continue
@@ -253,11 +271,61 @@ func _find_cover() -> Variant:
 		for node in get_tree().get_nodes_in_group("enemies"):
 			if node != self and (node as RaiderAI)._destination.distance_to(spot) < 1.2:
 				taken = true
-		var score := walk + absf(range_to_player - 14.0) * 0.4
+		var score := walk - range_to_player * 0.8 if falling_back else walk + absf(range_to_player - 14.0) * 0.4
 		if not taken and score < best_score:
 			best_score = score
 			best = spot
 	return best
+
+# -------------------------------------------------------------------- squad
+
+## Shout to the squad; the operator hears it too.
+func _call_out(text: String) -> void:
+	last_call = text
+	if Time.get_ticks_msec() < _quiet_until or not is_instance_valid(target) or global_position.distance_to(target.global_position) > 40.0:
+		return
+	_quiet_until = Time.get_ticks_msec() + int(CALL_GAP * 1000.0)
+	target.combat_call.emit("RAIDER: " + text)
+
+## Worth going round if a mate nearer the operator has him in sight and nobody
+## else is already on the way.
+func _should_flank() -> bool:
+	if is_boss or fell_back or disarmed:
+		return false
+	var pinned := false
+	var mine := global_position.distance_to(last_known)
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var ally := node as RaiderAI
+		if ally == self or ally.state != State.COMBAT:
+			continue
+		if ally.flanking:
+			return false
+		if ally.sees_target and ally.global_position.distance_to(last_known) < mine:
+			pinned = true
+	return pinned
+
+## A point off to one side of the operator that can be walked to and has a shot.
+func _flank_spot() -> Variant:
+	var back := global_position - last_known
+	back.y = 0.0
+	back = back.normalized()
+	var map := get_world_3d().navigation_map
+	for turn: float in [_circle * 1.3, -_circle * 1.3, _circle * 0.9, -_circle * 0.9, _circle * 0.55, -_circle * 0.55]:
+		var wish := last_known + back.rotated(Vector3.UP, turn) * 11.0
+		var spot := NavigationServer3D.map_get_closest_point(map, wish)
+		if spot.distance_to(wish) > 2.5 or global_position.distance_to(spot) > 24.0:
+			continue
+		if _line_clear(spot + Vector3.UP * 1.5, last_known + Vector3.UP * 1.2):
+			return spot
+	return null
+
+## Whoever is on his way round is told where the operator has moved to.
+func _share_sighting() -> void:
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var ally := node as RaiderAI
+		if ally != self and ally.flanking and ally.state == State.COMBAT and ally.global_position.distance_to(global_position) < 30.0:
+			ally.last_known = last_known
+			ally._lost_time = 0.0
 
 # -------------------------------------------------------------------- brain
 
@@ -376,6 +444,9 @@ func _sense(step: float) -> void:
 			alert_to(target.global_position)
 			if not was_fighting:
 				_alert_allies()
+				_call_out("THERE HE IS!")
+			else:
+				_share_sighting()
 	else:
 		awareness = maxf(0.0, awareness - step * 0.4)
 
@@ -422,10 +493,25 @@ func _fight(delta: float) -> Vector3:
 	_cover_time -= delta
 	if _cover_time <= 0.0:
 		_cover_time = randf_range(5.0, 8.0)
-		var spot: Variant = null if is_boss else _find_cover()
-		_has_cover = spot != null
+		var spot: Variant = null
+		flanking = false
 		crouched = false
-		if _has_cover:
+		if fell_back and health <= maximum_health * RETREAT_HEALTH:
+			spot = _find_cover(true)
+		elif _reload <= 0.0 and _should_flank():
+			var round_side: Variant = _flank_spot()
+			if round_side != null:
+				flanking = true
+				_has_cover = false
+				_cover_time = 6.0
+				_go_to(round_side)
+				_call_out("GOING ROUND THE SIDE!")
+		if spot == null and not flanking and not is_boss:
+			spot = _find_cover()
+		_has_cover = spot != null
+		if flanking:
+			pass
+		elif _has_cover:
 			_go_to(spot)
 		elif distance > 13.0 or not sees_target:
 			_go_to(last_known + (global_position - last_known).normalized() * (8.0 if is_boss else 11.0))
@@ -435,7 +521,9 @@ func _fight(delta: float) -> Vector3:
 
 	var moving := not _arrived()
 	# In the open and already close: stand and shoot rather than charge.
-	if sees_target and not _has_cover and distance < 9.0 and last_known.distance_to(_destination) < distance:
+	if flanking and not moving:
+		flanking = false
+	if sees_target and not _has_cover and not flanking and distance < 9.0 and last_known.distance_to(_destination) < distance:
 		moving = false
 	var wanted := _path_velocity(move_speed, delta) if moving else Vector3.ZERO
 	if _has_cover and not moving:
@@ -468,6 +556,10 @@ func _fire_round() -> void:
 		_burst = 0
 		_reload = 2.0
 		visual.reload()
+		# Caught empty in the open: get behind something.
+		if not _has_cover:
+			_cover_time = 0.0
+		_call_out("RELOADING, COVER ME!")
 	var muzzle := visual.muzzle.global_position
 	var chest := chest_position()
 	if not _line_clear(chest, muzzle):
@@ -701,6 +793,11 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO, hit_poi
 		visual.hit(attacker_position if attacker_position != Vector3.ZERO else Vector3.INF)
 	alert_to(attacker_position if attacker_position != Vector3.ZERO else global_position)
 	_alert_allies()
+	if not is_boss and not fell_back and health <= maximum_health * RETREAT_HEALTH:
+		fell_back = true
+		flanking = false
+		_cover_time = 0.0
+		_call_out("I'M HIT, FALLING BACK!")
 	return taken
 
 ## A round to the head rocks him back, without flooring him.
@@ -721,6 +818,12 @@ func _die(from := Vector3.ZERO, hit_point := Vector3.ZERO) -> void:
 	velocity = Vector3.ZERO
 	collision_layer = 0
 	collision_mask = 0
+	flanking = false
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var ally := node as RaiderAI
+		if ally != self and ally.state == State.COMBAT and ally.global_position.distance_to(global_position) < 24.0:
+			ally._call_out("MAN DOWN!")
+			break
 	_collision.set_deferred("disabled", true)
 	visual.die(from if from != Vector3.ZERO else Vector3.INF, hit_point)
 	get_tree().create_timer(9.0, false).timeout.connect(queue_free)
