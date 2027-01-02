@@ -48,6 +48,8 @@ class TrafficCar extends AnimatableBody3D:
 	## A kerbside spot it has been asked to stop at, and for how much longer.
 	var halt := Vector3.INF
 	var halt_left := 0.0
+	## Seconds left of getting a move on after being hooted at.
+	var hurry := 0.0
 
 func _ready() -> void:
 	most = 9 if Quality.low else 16
@@ -143,6 +145,14 @@ func send_bus(stop: Vector3) -> TrafficCar:
 	car.halt_left = 30.0
 	return car
 
+## Whoever is just ahead going the same way gets a move on.
+func horn(at: Vector3, forward: Vector3) -> void:
+	for car in cars:
+		var offset := car.global_position - at
+		var along := offset.dot(forward)
+		if along > 2.0 and along < 25.0 and absf(offset.dot(forward.cross(Vector3.UP))) < 3.0 and (-car.global_basis.z).dot(forward) > 0.6:
+			car.hurry = 4.0
+
 ## Metres to the nearest thing in this lane ahead, and whether it moves.
 func _ahead(car: TrafficCar) -> Array:
 	var best := INF
@@ -186,7 +196,8 @@ func _ahead(car: TrafficCar) -> Array:
 func _drive(car: TrafficCar, delta: float) -> void:
 	var length := node(car.from).distance_to(node(car.to))
 	var left := length - car.along
-	var wanted := car.cruise
+	car.hurry = maxf(0.0, car.hurry - delta)
+	var wanted := car.cruise * (1.4 if car.hurry > 0.0 else 1.0)
 	var ahead := _ahead(car)
 	var gap: float = ahead[0]
 	if gap < INF:

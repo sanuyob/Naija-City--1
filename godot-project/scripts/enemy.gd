@@ -95,6 +95,9 @@ var _hold_blows := 0
 var _mount_wait := 0.0
 ## A vault or climb under way: {from, to, time, length, clip, rise}.
 var _vault: Dictionary = {}
+## A ride in a lift under way, and how long before looking for another.
+var _ride: LiftRide
+var _lift_wait := 0.0
 var _combo: Array = []
 var _pause := 0.6
 var _guard_time := 0.0
@@ -354,6 +357,10 @@ func _physics_process(delta: float) -> void:
 	if not _vault.is_empty():
 		_update_vault(delta)
 		return
+	_lift_wait = maxf(0.0, _lift_wait - delta)
+	if _ride != null or _want_lift():
+		_update_ride(delta)
+		return
 	_pause = maxf(0.0, _pause - delta)
 	if fighter.state == "block":
 		_guard_time -= delta
@@ -379,6 +386,9 @@ func _physics_process(delta: float) -> void:
 				if _arrived():
 					_wait = randf_range(1.5, 3.5)
 		State.INVESTIGATE:
+			# Up after him, if that is where the trail leads.
+			if last_known.y > global_position.y + 0.9 and _try_vault(last_known - global_position, true):
+				return
 			wanted = _path_velocity(move_speed * 0.65, delta)
 			aiming = true
 			if _arrived():
@@ -479,8 +489,9 @@ func _fight(delta: float) -> Vector3:
 		return Vector3.ZERO
 
 	var distance := global_position.distance_to(target.global_position)
-	if is_boss and state == State.COMBAT and sees_target and target.global_position.y > global_position.y + 0.9 or is_boss and not sees_target:
-		if _try_vault(last_known - global_position, target.global_position.y > global_position.y + 0.9):
+	var above := last_known.y > global_position.y + 0.9
+	if above or is_boss and not sees_target:
+		if _try_vault(last_known - global_position, above):
 			return Vector3.ZERO
 	if _brawling():
 		return _brawl(distance)
@@ -719,11 +730,66 @@ func _work_hold(delta: float) -> void:
 	else:
 		fighter.release()
 
+# ------------------------------------------------------------------- lifts
+
+## Take the lift when the trail leads two floors or more up or down.
+func _want_lift() -> bool:
+	if _lift_wait > 0.0 or state not in [State.COMBAT, State.INVESTIGATE] or sees_target or not fighter.ready():
+		return false
+	if absf(last_known.y - global_position.y) < 5.0:
+		_lift_wait = 0.5
+		return false
+	var district := get_tree().current_scene
+	_lift_wait = 1.0
+	if district == null or not district.has_method("lift_building"):
+		return false
+	var record: Dictionary = district.lift_building(last_known)
+	if record.is_empty() or global_position.distance_to(record.door) > 25.0 and not (record.shell as AABB).has_point(global_position):
+		return false
+	var from := LiftRide.level_of(record, global_position.y)
+	var to := LiftRide.level_of(record, last_known.y)
+	if from == to:
+		return false
+	var probe := LiftRide.new(district, record, self, from, to, PackedVector3Array())
+	var route := PackedVector3Array()
+	if not (record.shell as AABB).has_point(global_position + Vector3.UP):
+		var door: Vector3 = record.door
+		route = district.walk_route(global_position, Vector3(door.x, door.y, door.z + 1.5))
+		route.append(Vector3(door.x, door.y, door.z - 1.2))
+		route.append_array(district.walk_route(Vector3(door.x, door.y, door.z - 1.2), probe.front(from)))
+	else:
+		route = district.walk_route(global_position, probe.front(from))
+	_ride = LiftRide.new(district, record, self, from, to, route)
+	_release_attack()
+	flanking = false
+	_has_cover = false
+	crouched = false
+	_call_out("TAKING THE LIFT!")
+	return true
+
+func riding_lift() -> bool:
+	return _ride != null
+
+func _update_ride(delta: float) -> void:
+	var over := _ride.tick(delta, move_speed * 0.8)
+	velocity = Vector3.ZERO
+	var way := _ride.velocity
+	if Vector2(way.x, way.z).length() > 0.1:
+		_aim_yaw = atan2(-way.x, -way.z)
+	_aim_pitch = 0.0
+	visual.animate_motion(self, way, _aim_yaw, _aim_pitch, false, false, true, delta)
+	# Seeing him on the way ends the journey, unless already in the car.
+	if over or sees_target and not _ride.aboard():
+		_lift_wait = 8.0 if _ride.failed else 3.0
+		_ride = null
+		_lost_time = 0.0
+		_go_to(last_known)
+
 # ------------------------------------------------------------------ parkour
 
 ## Over or up whatever stands between the boss and the operator.
 func _try_vault(toward: Vector3, climbing: bool) -> bool:
-	if not is_boss or not fighter.ready() or not is_on_floor():
+	if not fighter.ready() or not is_on_floor():
 		return false
 	var flat := Vector3(toward.x, 0.0, toward.z).normalized()
 	if flat == Vector3.ZERO:
@@ -811,6 +877,7 @@ func head_snap(from: Vector3) -> void:
 func _die(from := Vector3.ZERO, hit_point := Vector3.ZERO) -> void:
 	state = State.DEAD
 	_vault = {}
+	_ride = null
 	_release_attack()
 	fighter.reset()
 	sees_target = false

@@ -49,6 +49,7 @@ func _ready() -> void:
 	_add("gfx", "GFX", Vector2(-290, -650), 30, slate, "foot")
 	_add("car", "CAR", Vector2(-390, -76), 44, teal, "car")
 	_add("exit_car", "EXIT", Vector2(-104, -430), 44, teal, "driving")
+	_add("horn", "HORN", Vector2(-590, -126), 44, Color(0.55, 0.45, 0.1), "driving")
 	_add("brake", "BRAKE", Vector2(-430, -126), 54, slate, "driving")
 	_add("thrust", "THRUST", Vector2(-116, -142), 78, Color(0.82, 0.10, 0.18), "driving")
 	_add("boost", "BOOST", Vector2(-276, -142), 62, Color(0.08, 0.58, 0.28), "driving")
@@ -87,6 +88,7 @@ func centre_of(id: String) -> Vector2:
 			"drift": Vector2(size.x * 0.66, size.y * 0.60),
 			"nitro": Vector2(size.x * 0.80, size.y * 0.60),
 			"brake": Vector2(size.x * 0.66, size.y * 0.82),
+			"horn": Vector2(size.x * 0.54, size.y * 0.82),
 			"boost": Vector2(size.x * 0.78, size.y * 0.80),
 			"thrust": Vector2(size.x * 0.91, size.y * 0.80)
 		}

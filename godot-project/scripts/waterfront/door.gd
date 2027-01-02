@@ -37,6 +37,11 @@ func _ready() -> void:
 		add_child(leaf)
 		_leaves.append(leaf)
 
+## Kept open for someone going through.
+func hold() -> void:
+	wanted = true
+	_idle = 0.0
+
 func use() -> void:
 	wanted = not wanted
 	_idle = 0.0

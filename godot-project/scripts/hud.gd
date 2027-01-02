@@ -41,6 +41,20 @@ func _ready() -> void:
 	drone.scanned.connect(func(found): show_toast("SCAN COMPLETE - %d HOSTILE%s TAGGED" % [found, "" if found == 1 else "S"], 2.2))
 	drone.deployed_changed.connect(_on_drone_changed)
 
+var _horn_wait := 0.0
+
+## Hoot from whatever is being driven: people get out of the way, traffic gets
+## a move on, and raiders come to look.
+func sound_horn() -> void:
+	if not player.is_driving or not is_instance_valid(player.vehicle) or _horn_wait > 0.0:
+		return
+	_horn_wait = 0.5
+	var at := player.vehicle.global_position
+	var forward := -player.vehicle.global_basis.z
+	Effects.sound(get_tree().current_scene, "horn", at + Vector3.UP, -4.0)
+	get_tree().call_group("crowd", "horn", at, forward)
+	get_tree().call_group("enemies", "hear_noise", at, 25.0)
+
 func alive_count() -> int:
 	var alive := 0
 	for enemy in enemies:
@@ -70,6 +84,8 @@ func _on_pressed(id: String) -> void:
 			show_toast("GRAPHICS: LOW (FASTER)" if Quality.low else "GRAPHICS: HIGH", 1.5)
 		"slide":
 			player.touch_slide = true
+		"horn":
+			sound_horn()
 		"reload":
 			player.reload_weapon()
 		"sprint":
@@ -156,6 +172,8 @@ func _on_looked(relative: Vector2) -> void:
 		player.add_look(-turn.x, -turn.y)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H:
+		sound_horn()
 	if event.is_action_pressed("drone"):
 		drone.toggle()
 	elif event.is_action_pressed("holo_map"):
@@ -191,6 +209,7 @@ func show_toast(message: String, duration: float = 1.3) -> void:
 	_toast_time = duration
 
 func _process(delta: float) -> void:
+	_horn_wait = maxf(0.0, _horn_wait - delta)
 	_toast_time = maxf(0.0, _toast_time - delta)
 	_hit_time = maxf(0.0, _hit_time - delta)
 	_hurt_time = maxf(0.0, _hurt_time - delta)

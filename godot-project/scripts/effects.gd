@@ -128,7 +128,7 @@ static func _synth(kind: String) -> AudioStreamWAV:
 	if _sounds.has(kind):
 		return _sounds[kind]
 	var rate := 22050
-	var seconds: float = {"shot": 0.18, "click": 0.05, "ping": 0.35, "hit": 0.07, "crit": 0.12, "kill": 0.28, "punch": 0.14, "block": 0.09}[kind]
+	var seconds: float = {"shot": 0.18, "click": 0.05, "ping": 0.35, "hit": 0.07, "crit": 0.12, "kill": 0.28, "punch": 0.14, "block": 0.09, "horn": 0.45}[kind]
 	var count := int(rate * seconds)
 	var data := PackedByteArray()
 	data.resize(count * 2)
@@ -156,6 +156,9 @@ static func _synth(kind: String) -> AudioStreamWAV:
 			# Two falling notes over a thud.
 			var note := 1050.0 if t < 0.09 else 700.0
 			sample = sin(TAU * note * t) * 0.32 * pow(fade, 1.2) + sin(TAU * (150.0 - 250.0 * t) * t) * 0.5 * pow(fade, 3.0)
+		elif kind == "horn":
+			# Two reeds a little apart, square enough to carry.
+			sample = (signf(sin(TAU * 420.0 * t)) + signf(sin(TAU * 525.0 * t))) * 0.22 * minf(1.0, minf(t * 60.0, fade * 8.0))
 		elif kind == "hit":
 			sample = sin(TAU * 1500.0 * t) * 0.35 * fade
 		else:

@@ -97,6 +97,18 @@ func floor_of(point: Vector3) -> int:
 			found = i
 	return found
 
+## Is the player standing in the car.
+func player_aboard() -> bool:
+	var player := get_tree().get_first_node_in_group("player") as UrbanPlayer
+	return player != null and holds(player.global_position)
+
+## Set the car where somebody already riding it has got to.
+func place(level: int, height: float) -> void:
+	at_floor = level
+	target = level
+	chosen = level
+	car.position.y = height
+
 func call_to(index: int) -> void:
 	index = clampi(index, 0, floors.size() - 1)
 	chosen = index

@@ -33,6 +33,8 @@ var follows: Civilian
 var partner: Civilian
 var shown_clip := "idle"
 var bus: Traffic.TrafficCar
+## An office worker's desk upstairs; null for everyone else.
+var work: OfficeDay
 var _greeted := -100.0
 var _think := 0.0
 var _owed := 0.0
@@ -85,6 +87,12 @@ func hear(what: String, at: Vector3, radius := -1.0) -> void:
 		return
 	var reach: float = radius if radius > 0.0 else HEARING.get(what, 10.0)
 	if global_position.distance_to(at) > reach:
+		return
+	if state == "office":
+		# Upstairs there is nowhere to run: they get down by the desk.
+		if what in ["gunshot", "crash", "shout"]:
+			remember("danger" if what == "shout" else what, at)
+			work.scare()
 		return
 	if what in ["gunshot", "crash"]:
 		var known := recall(what, at, 12.0)
@@ -171,7 +179,7 @@ func _react(what: String, at: Vector3) -> void:
 
 ## Out of the way of something coming from `at`.
 func step_aside(at: Vector3) -> void:
-	if state in ["down", "riding", "inside", "cower"]:
+	if state in ["down", "riding", "inside", "office", "cower"]:
 		return
 	var from := Vector3(global_position.x - at.x, 0, global_position.z - at.z)
 	var side := from.normalized().cross(Vector3.UP)
@@ -224,6 +232,11 @@ func set_route(points: PackedVector3Array) -> void:
 
 func begin_step() -> void:
 	partner = null
+	# Knocked down indoors, they get up and carry on where they were.
+	if work and work.indoors():
+		state = "office"
+		show_state()
+		return
 	if routine.is_empty():
 		state = "do"
 		shown_clip = "idle"
@@ -250,6 +263,8 @@ func _arrived() -> void:
 	match state:
 		"go":
 			match task.get("do", "wait"):
+				"office":
+					work.start()
 				"bus":
 					state = "wait_bus"
 					time_left = 30.0
@@ -313,6 +328,9 @@ func advance(delta: float) -> void:
 					begin_step()
 		"riding":
 			crowd.ride(self, delta)
+		"office":
+			work.tick(delta)
+			show_state()
 		"wait_bus":
 			crowd.wait_for_bus(self)
 			if time_left <= 0.0:
@@ -366,7 +384,7 @@ func show_state() -> void:
 		shown_clip = "cower"
 	elif state == "down":
 		shown_clip = "fall"
-	if body:
+	if body and (body.clip != shown_clip or shown_clip == "walk"):
 		body.play(shown_clip, walk_speed / 1.3 if shown_clip == "walk" else 1.0)
 
 # ------------------------------------------------------------------- harm

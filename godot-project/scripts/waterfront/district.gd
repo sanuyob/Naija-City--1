@@ -29,6 +29,7 @@ var crowd: Crowd
 var usable: Variant = null
 var officers: Array[PoliceOfficer] = []
 var _since := 0.0
+var _desks: Dictionary = {}
 
 func _exit_tree() -> void:
 	# The map outlives the district; give it its usual cells back.
@@ -78,6 +79,7 @@ func _ready() -> void:
 	crowd.player = player
 	crowd.traffic = fleet.traffic
 	crowd.layout = layout
+	crowd.district = self
 	add_child(crowd)
 	Travel.arrive(player)
 	if not Mission.calm:
@@ -268,6 +270,100 @@ func build_building(name: String) -> Dictionary:
 		made.lifts.append(lift)
 	return made
 
+# ------------------------------------------------ other people in buildings
+
+func lift_of(name: String) -> Lift:
+	if not built.has(name) or built[name].lifts.is_empty():
+		return null
+	return built[name].lifts[0]
+
+## The way into a building, if it is built just now.
+func door_of(name: String) -> Variant:
+	return built[name].door if built.has(name) else null
+
+func record_of(name: String) -> Dictionary:
+	return _records.get(name, {})
+
+## The building with a lift that this point is inside, or {}.
+func lift_building(point: Vector3) -> Dictionary:
+	for record: Dictionary in layout.buildings:
+		if not record.lifts.is_empty() and (record.shell as AABB).grow(0.5).has_point(point):
+			return record
+	return {}
+
+## A walkable way between two places indoors.
+func walk_route(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var map := get_world_3d().navigation_map
+	var route := NavigationServer3D.map_get_path(map, from, to, true)
+	if route.is_empty() or route[-1].distance_to(to) > 1.0:
+		route.append(to)
+	return route
+
+## A clear spot for a desk on a floor, reachable from the lift; built the first
+## time it is asked for. Vector3.INF if the floor has none.
+func desk_for(record: Dictionary, level: int) -> Vector3:
+	var key := "%s_%d" % [record.name, level]
+	var taken: Array = _desks.get(key, [])
+	if not taken.is_empty():
+		return taken[0]
+	var map := get_world_3d().navigation_map
+	var height: float = record.floors[level]
+	var shaft: AABB = record.lifts[0]
+	var front := Vector3(shaft.position.x + shaft.size.x * 0.5, height, shaft.end.z + 0.7)
+	var clear := func(at: Vector3) -> bool:
+		var on := NavigationServer3D.map_get_closest_point(map, at)
+		return absf(on.y - at.y) < 0.5 and Vector2(on.x - at.x, on.z - at.z).length() < 0.12
+	for reach: float in [3.0, 4.0, 5.0, 6.0, 2.5, 7.0, 8.0]:
+		for i in 12:
+			var at := front + Vector3(sin(TAU * i / 12.0), 0, cos(TAU * i / 12.0)) * reach
+			var free: bool = clear.call(at)
+			for off: Vector3 in [Vector3(0.7, 0, 0), Vector3(-0.7, 0, 0), Vector3(0, 0, -0.9), Vector3(0, 0, 0.5)]:
+				free = free and clear.call(at + off)
+			if not free:
+				continue
+			var way := NavigationServer3D.map_get_path(map, front, at, true)
+			if way.is_empty() or way[-1].distance_to(at) > 0.6:
+				continue
+			at.y = way[-1].y
+			add_child(_desk(at))
+			_desks[key] = [at]
+			return at
+	return Vector3.INF
+
+## Table, screen, keyboard and chair; the worker sits at `at`, facing -Z.
+func _desk(at: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Desk"
+	root.position = at
+	var wood := _plain(Color(0.45, 0.29, 0.16), 0.0, 0.7)
+	var steel := _plain(Color(0.25, 0.27, 0.3), 0.7, 0.4)
+	var screen := _plain(Color(0.08, 0.2, 0.3), 0.2, 0.2)
+	var cloth := _plain(Color(0.12, 0.13, 0.16), 0.0, 0.9)
+	var parts := [[wood, Vector3(0, 0.74, -0.62), Vector3(1.3, 0.05, 0.66)],
+		[steel, Vector3(0, 0.9, -0.82), Vector3(0.06, 0.28, 0.05)], [screen, Vector3(0, 1.08, -0.8), Vector3(0.54, 0.33, 0.03)],
+		[cloth, Vector3(0, 0.775, -0.5), Vector3(0.42, 0.02, 0.15)],
+		[cloth, Vector3(0, 0.46, 0.02), Vector3(0.46, 0.07, 0.44)], [cloth, Vector3(0, 0.78, 0.26), Vector3(0.44, 0.56, 0.06)],
+		[steel, Vector3(0, 0.22, 0.02), Vector3(0.07, 0.44, 0.07)], [steel, Vector3(0, 0.03, 0.02), Vector3(0.44, 0.04, 0.07)]]
+	for x: float in [-0.6, 0.6]:
+		for z: float in [-0.9, -0.34]:
+			parts.append([steel, Vector3(x, 0.36, z), Vector3(0.05, 0.72, 0.05)])
+	for part: Array in parts:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = BoxMesh.new()
+		mesh.mesh.size = part[2]
+		mesh.material_override = part[0]
+		mesh.position = part[1]
+		mesh.visibility_range_end = 30.0
+		root.add_child(mesh)
+	return root
+
+static func _plain(colour: Color, metal: float, rough: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = colour
+	material.metallic = metal
+	material.roughness = rough
+	return material
+
 ## Builds what is near and drops what is not.
 func stream(at_once := false) -> void:
 	var here: Vector3 = car.global_position if player.is_driving else player.global_position
@@ -364,6 +460,10 @@ func _physics_process(delta: float) -> void:
 		stream()
 	for name: String in built:
 		var door: SlidingDoor = built[name].door
+		# Raiders let themselves through.
+		for enemy in enemies:
+			if is_instance_valid(enemy) and enemy.state != RaiderAI.State.PATROL and enemy.health > 0 and enemy.global_position.distance_to(door.position) < 2.2:
+				door.hold()
 		door.step(delta, player.global_position.distance_to(door.position) < 2.4)
 		if doorways.has(name):
 			doorways[name].enabled = door.open_amount > 0.8

@@ -22,6 +22,7 @@ const CAST := [["Iya_Bisi_Trader", "trader"], ["Aunty_Kemi", "trader"], ["Emeka"
 var player: UrbanPlayer
 var traffic: Traffic
 var layout: WaterfrontLayout
+var district: Node
 var people: Array[Civilian] = []
 var clock := 0.0
 var hour := 9.0
@@ -150,6 +151,14 @@ func _add(who: String, role: String, index: int) -> Civilian:
 	home = _onto(home)[0]
 	person.position = home
 	person.routine = _day(role, home, luck)
+	if role == "office" and district != null:
+		var record: Dictionary = district.record_of(OfficeDay.WORKPLACES[index % OfficeDay.WORKPLACES.size()])
+		if not record.is_empty():
+			person.work = OfficeDay.new(person, district, record, 1 + index % 3)
+			for task: Dictionary in person.routine:
+				if task.do == "inside" and task.get("hours", Vector2(0, 24)).x < 17.0:
+					task.do = "office"
+					task.at = person.work.outside()
 	person.step = luck.randi() % person.routine.size()
 	add_child(person)
 	people.append(person)
@@ -255,6 +264,22 @@ func _dispatch(at: Vector3) -> void:
 	officer.time_left = 60.0
 	officer.set_route(path(from, at))
 
+## A car horn: whoever is in front of it gets out of the way, the rest look.
+func horn(at: Vector3, forward: Vector3) -> void:
+	for person in people:
+		if person.state in ["down", "riding", "inside", "office", "cower"]:
+			continue
+		var offset: Vector3 = person.global_position - at
+		if absf(offset.y) > 2.0 or offset.length() > 22.0:
+			continue
+		var along := offset.dot(forward)
+		if along > 0.0 and absf(offset.dot(forward.cross(Vector3.UP))) < 3.0:
+			person.step_aside(at)
+		else:
+			person.face(at)
+	if traffic:
+		traffic.horn(at, forward)
+
 # --------------------------------------------------------------------- buses
 
 ## A bus close by is asked to pull up; if none is about, one is sent.
@@ -333,7 +358,7 @@ func _physics_process(delta: float) -> void:
 
 ## What one person picks up from what is going on around them.
 func _notice(person: Civilian, away: float) -> void:
-	if person.state in ["down", "riding", "inside"]:
+	if person.state in ["down", "riding", "inside", "office"]:
 		return
 	var at := person.global_position
 	# Anything coming at them fast.
