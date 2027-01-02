@@ -224,6 +224,7 @@ func _feel_impact() -> void:
 func crash(at: Vector3, force: float) -> void:
 	detail()
 	damage.strike(at, force)
+	get_tree().call_group("crowd", "sound", "crash", global_position)
 	apply_vehicle_damage((force - 2.5) * 2.2)
 	last_impact_intensity = clampf(force / 18.0, 0.08, 1.0)
 	last_impact_point = to_global(at)

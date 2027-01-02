@@ -24,8 +24,10 @@ var _stair_look: Material
 var _records: Dictionary = {}
 var _controls: TouchControls
 var fleet: DistrictFleet
+var crowd: Crowd
 ## What USE would do now: a door, or a lift and how.
 var usable: Variant = null
+var officers: Array[PoliceOfficer] = []
 var _since := 0.0
 
 func _exit_tree() -> void:
@@ -72,9 +74,67 @@ func _ready() -> void:
 	fleet.vehicle_hud = vehicle_hud
 	fleet.kora = car
 	add_child(fleet)
+	crowd = Crowd.new()
+	crowd.player = player
+	crowd.traffic = fleet.traffic
+	crowd.layout = layout
+	add_child(crowd)
 	Travel.arrive(player)
+	if not Mission.calm:
+		_start_raid()
 	Quality.load_choice()
 	Quality.apply(self)
+
+## Mission 2: the gang's posts across the district (the boss holds the far one),
+## and the officers sent in with him.
+const POSTS := [
+	[Vector3(-37, 3.2, 37), "Bala"], [Vector3(-30, 3.2, 31), "Tunde"], [Vector3(-44, 3.2, 10), "Bala"],
+	[Vector3(23, 3.2, 33), "Tunde"], [Vector3(27, 3.2, -6), "Bala"], [Vector3(12, 3.2, -12), "Tunde"],
+	[Vector3(84, 3.2, 38), "Bala"],
+]
+const BOSS_POST := Vector3(96, 3.2, 33)
+const STATION := [Vector3(-60, 3.2, 78), Vector3(-56, 3.2, 80), Vector3(-63, 3.2, 74)]
+
+func _start_raid() -> void:
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_color = Color(0.55, 0.53, 0.49)
+	for i in POSTS.size() + 1:
+		var post: Vector3 = BOSS_POST if i == POSTS.size() else POSTS[i][0]
+		# Something to get behind, a few steps toward the way he comes.
+		var at := post + Vector3(-2.6, 0, 1.4 if i % 2 == 0 else -1.4)
+		var barrier := StaticBody3D.new()
+		var size := Vector3(0.5, 1.15, 1.8)
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = size
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = BoxMesh.new()
+		mesh.mesh.size = size
+		mesh.material_override = concrete
+		barrier.add_child(shape)
+		barrier.add_child(mesh)
+		barrier.position = at + Vector3(0, size.y * 0.5, 0)
+		add_child(barrier)
+		cover_points.append(at)
+	# A phone carries fewer of them.
+	var count := 5 if Quality.low else POSTS.size()
+	for i in count:
+		_spawn_enemy("Raider_%d" % (i + 1), POSTS[i][0], false, POSTS[i][1])
+	_spawn_enemy("WARLORD_District_Boss", BOSS_POST, true, "Kola")
+	_link_fighters()
+	for i in (2 if Quality.low else STATION.size()):
+		var officer := PoliceOfficer.new()
+		officer.name = "Officer_%d" % (i + 1)
+		officer.player = player
+		officer.position = STATION[i]
+		add_child(officer)
+		officers.append(officer)
+	mission = Mission.new()
+	mission.number = 2
+	mission.title = "Lagos Waterfront: back up the police"
+	mission.player = player
+	mission.hud = hud
+	add_child(mission)
 
 func _build_art() -> void:
 	var drawn: WaterfrontArt = load(Travel.ART)

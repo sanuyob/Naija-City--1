@@ -1,0 +1,42 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Emeka",
+    "seed": 106,
+    "gender": 1,
+    "ageYears": 45,
+    "weight": 0.68,
+    "muscle": 0.45,
+    "height": 0.55,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#ead9c9",
+    "eyes": "darkbrown",
+    "hair": "short01",
+    "hairColor": "#15110e",
+    "facialHair": "mustache_stubble",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "suit_shirt_tie",
+    "jacket": "suit_jacket",
+    "bottom": "suit_trousers",
+    "shoes": "oxfords",
+    "hat": "none",
+    "accessories": [
+      "watch_silver"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none"
+  }
+}

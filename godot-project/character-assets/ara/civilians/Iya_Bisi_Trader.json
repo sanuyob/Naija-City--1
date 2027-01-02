@@ -1,0 +1,49 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Iya_Bisi_Trader",
+    "seed": 114,
+    "gender": 0,
+    "ageYears": 46,
+    "weight": 0.66,
+    "muscle": 0.45,
+    "height": 0.42,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_female",
+    "skinTint": "#e4cfbd",
+    "eyes": "darkbrown",
+    "hair": "cornrows",
+    "hairColor": "#15110e",
+    "facialHair": "none",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "tank_top",
+    "jacket": "none",
+    "bottom": "wrapper_long",
+    "shoes": "slides",
+    "hat": "none",
+    "accessories": [
+      "apron",
+      "bead_necklace",
+      "gele"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none",
+    "garmentStyles": {
+      "tank_top": {
+        "color": "#b4462c"
+      }
+    }
+  }
+}

@@ -180,7 +180,7 @@ func _draw() -> void:
 	_panel(Rect2(22, 86, 270, 78))
 	_text(Vector2(36, 110), "MAIN MISSION", 17, ORANGE)
 	_text(Vector2(36, 134), "Clear the district", 19)
-	_text(Vector2(36, 156), "Hostiles left: %d" % hud.alive_count(), 15)
+	_text(Vector2(36, 156), hud.mission.checklist()[0][0] if hud.mission else "Hostiles left: %d" % hud.alive_count(), 15)
 	_compass(centre.x, player.look_yaw)
 	_minimap(Rect2(screen.x - 228, 82, 210, 140))
 	for enemy in hud.enemies:

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Alhaji_Bello",
+    "seed": 116,
+    "gender": 1,
+    "ageYears": 55,
+    "weight": 0.74,
+    "muscle": 0.38,
+    "height": 0.6,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#e0ccba",
+    "eyes": "darkbrown",
+    "hair": "skin_cut",
+    "hairColor": "#15110e",
+    "facialHair": "short_beard",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "thobe",
+    "jacket": "none",
+    "bottom": "trousers",
+    "shoes": "loafers",
+    "hat": "none",
+    "accessories": [
+      "fila_cap",
+      "watch_gold"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none",
+    "garmentStyles": {
+      "thobe": {
+        "color": "#e8e1cf"
+      }
+    }
+  }
+}

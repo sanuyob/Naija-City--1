@@ -10,6 +10,7 @@ var district: Node3D
 var table: Array = []
 
 func load_district() -> void:
+	Mission.calm = true
 	if game:
 		game.queue_free()
 		await frames(2)

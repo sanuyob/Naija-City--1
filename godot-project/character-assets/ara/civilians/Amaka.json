@@ -1,0 +1,43 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Amaka",
+    "seed": 101,
+    "gender": 0,
+    "ageYears": 24,
+    "weight": 0.42,
+    "muscle": 0.45,
+    "height": 0.52,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "young_african_female",
+    "skinTint": "#ffffff",
+    "eyes": "darkbrown",
+    "hair": "box_braids",
+    "hairColor": "#15110e",
+    "facialHair": "none",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "peplum_top",
+    "jacket": "none",
+    "bottom": "pencil_skirt_midi",
+    "shoes": "heels",
+    "hat": "none",
+    "accessories": [
+      "bangles",
+      "fine_pendant"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none"
+  }
+}

@@ -9,6 +9,8 @@ var enemies: Array[RaiderAI] = []
 var controls: TouchControls
 ## Which district the screen says you are in.
 var district_name := "Alimosho"
+## The mission under way here, if any.
+var mission: Mission
 
 var _canvas: Control
 var _toast := ""
@@ -201,9 +203,10 @@ func _process(delta: float) -> void:
 		player.touch_move = Vector2.ZERO
 	else:
 		player.touch_move = controls.stick
-	if not _victory and not enemies.is_empty() and alive_count() == 0:
+	if not _victory and not enemies.is_empty() and alive_count() == 0 and (mission == null or mission.done):
 		_victory = true
-		show_toast("DISTRICT CLEARED", 9999.0)
+		if mission == null:
+			show_toast("DISTRICT CLEARED", 9999.0)
 	var groups: Array
 	if drone.deployed:
 		groups = ["drone"]
@@ -278,7 +281,7 @@ func _draw_hud() -> void:
 	_bar(Rect2(24, 24, 260, 18), player.health / float(player.max_health), Color(0.14, 0.75, 0.55) if player.health > 30 else Color(0.9, 0.2, 0.15))
 	_text(Vector2(24, 68), "HP %d" % player.health, 20)
 	_text(Vector2(24, 100), ammo_text(), 28, Color(1.0, 0.45, 0.3) if player.ammo <= 6 else Color.WHITE)
-	_text(Vector2(0, 40), "CLEAR THE DISTRICT  -  HOSTILES %d" % alive_count(), 22, Color(0.9, 0.97, 1.0), HORIZONTAL_ALIGNMENT_CENTER, screen.x)
+	_text(Vector2(0, 40), mission.objective() if mission else "CLEAR THE DISTRICT  -  HOSTILES %d" % alive_count(), 22, Color(0.9, 0.97, 1.0), HORIZONTAL_ALIGNMENT_CENTER, screen.x)
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy.is_boss and enemy.health > 0:
 			_text(Vector2(0, 68), "WARLORD - DISTRICT BOSS", 16, Color(1.0, 0.65, 0.52), HORIZONTAL_ALIGNMENT_CENTER, screen.x)

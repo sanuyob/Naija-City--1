@@ -167,12 +167,17 @@ func _compass(x: float, yaw: float) -> void:
 	super._panel(Rect2(20, 132, 262, 112))
 	skin.draw_arc(Vector2(48, 160), 15.0, 0, TAU, 32, GOLD, 3.0, true)
 	super._text(Vector2(44, 168), "!", 22, GOLD)
-	super._text(Vector2(72, 167), "Main Mission", 21, GOLD)
+	super._text(Vector2(72, 167), "Mission %d" % hud.mission.number if hud.mission else "Main Mission", 21, GOLD)
+	if hud.mission:
+		var lines := hud.mission.checklist()
+		for i in lines.size():
+			super._text(Vector2(40, 193 + i * 24), lines[i][0], 16, GOLD if lines[i][1] else Color.WHITE)
 	var home := hud.district_name == "Alimosho"
-	super._text(Vector2(72, 193), "Explore " + hud.district_name, 19)
-	if home:
-		super._text(Vector2(40, 217), "Reach the Parkour Yard (%d / 1)" % int(_reached), 15, GOLD if _reached else Color.WHITE)
-	super._text(Vector2(40, 237), "Hostiles left: %d" % hud.alive_count(), 15)
+	if hud.mission == null:
+		super._text(Vector2(72, 193), "Explore " + hud.district_name, 19)
+		if home:
+			super._text(Vector2(40, 217), "Reach the Parkour Yard (%d / 1)" % int(_reached), 15, GOLD if _reached else Color.WHITE)
+		super._text(Vector2(40, 237), "Hostiles left: %d" % hud.alive_count(), 15)
 	skin.draw_colored_polygon(PackedVector2Array([Vector2(x - 9, 6), Vector2(x + 9, 6), Vector2(x, 19)]), GOLD)
 	if home:
 		_image("05_location_safe_zone", Rect2(x - 101, 50, 202, 40))

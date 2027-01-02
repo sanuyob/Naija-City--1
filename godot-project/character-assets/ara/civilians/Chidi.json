@@ -1,0 +1,43 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Chidi",
+    "seed": 102,
+    "gender": 1,
+    "ageYears": 27,
+    "weight": 0.45,
+    "muscle": 0.55,
+    "height": 0.62,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "young_african_male",
+    "skinTint": "#f2e4d8",
+    "eyes": "darkbrown",
+    "hair": "waves",
+    "hairColor": "#15110e",
+    "facialHair": "stubble",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "oversized_tee",
+    "jacket": "none",
+    "bottom": "baggy_jeans",
+    "shoes": "sneakers",
+    "hat": "none",
+    "accessories": [
+      "watch",
+      "headphones"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none"
+  }
+}

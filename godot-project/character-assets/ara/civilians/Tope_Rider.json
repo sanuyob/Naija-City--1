@@ -1,0 +1,48 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Tope_Rider",
+    "seed": 112,
+    "gender": 1,
+    "ageYears": 23,
+    "weight": 0.38,
+    "muscle": 0.5,
+    "height": 0.55,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "young_african_male",
+    "skinTint": "#ecdccd",
+    "eyes": "darkbrown",
+    "hair": "crop_taper",
+    "hairColor": "#15110e",
+    "facialHair": "none",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "football_shirt",
+    "jacket": "none",
+    "bottom": "baggy_jeans",
+    "shoes": "sneakers",
+    "hat": "none",
+    "accessories": [
+      "open_face_helmet",
+      "sport_gloves"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none",
+    "garmentStyles": {
+      "football_shirt": {
+        "color": "#d98a1f"
+      }
+    }
+  }
+}

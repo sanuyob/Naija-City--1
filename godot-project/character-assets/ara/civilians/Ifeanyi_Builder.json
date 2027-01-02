@@ -1,0 +1,43 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Ifeanyi_Builder",
+    "seed": 111,
+    "gender": 1,
+    "ageYears": 37,
+    "weight": 0.56,
+    "muscle": 0.72,
+    "height": 0.6,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#e2cdba",
+    "eyes": "darkbrown",
+    "hair": "buzz",
+    "hairColor": "#15110e",
+    "facialHair": "short_beard",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "fatigue_shirt",
+    "jacket": "none",
+    "bottom": "cargo_pants",
+    "shoes": "combat_boots",
+    "hat": "hard_hat",
+    "accessories": [
+      "reflective_vest",
+      "gloves"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none"
+  }
+}

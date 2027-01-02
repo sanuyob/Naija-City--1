@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
+const CAPTIVE_SPOT := Vector3(-6.0, 0.05, -44.0)
 const HUD_SCRIPT = preload("res://scripts/hud.gd")
 const VEHICLE_HUD_SCRIPT = preload("res://scripts/vehicle_hud.gd")
 const ALIMOSHO_HOUSE_SCENE = preload("res://assets/blender/Alimosho_Compound_v10.glb")
@@ -12,6 +13,7 @@ var car: UrbanCoupe
 var hud: UrbanHUD
 var vehicle_hud: VehicleHUD
 var enemies: Array[RaiderAI] = []
+var mission: Mission
 var drone: ReconDrone
 var holo_map: HoloMap
 var cover_points: Array = []
@@ -36,9 +38,25 @@ func _ready() -> void:
 	_spawn_recon_gear()
 	_spawn_hud()
 	_link_fighters()
+	_start_mission()
 	_open_gate()
 	# Show the first playable frame before doing CPU-heavy scenery batching.
 	call_deferred("_optimise_after_first_frame")
+
+## Mission 1: beat the raiders and get their hostage out.
+func _start_mission() -> void:
+	var captive := Captive.new()
+	captive.player = player
+	captive.position = CAPTIVE_SPOT
+	captive.rotation.y = PI
+	add_child(captive)
+	mission = Mission.new()
+	mission.number = 1
+	mission.title = "Alimosho: take the street back"
+	mission.player = player
+	mission.hud = hud
+	mission.captive = captive
+	add_child(mission)
 
 ## The road to the waterfront, at the south end of the main road.
 func _open_gate() -> void:
@@ -48,7 +66,10 @@ func _open_gate() -> void:
 	gate.name = "Waterfront_Gate"
 	gate.player = player
 	gate.leads_to = Travel.WATERFRONT
-	gate.title = "LAGOS WATERFRONT"
+	# Mission 2 is over there: the road opens when mission 1 is done.
+	gate.locked = not Progress.done(1)
+	gate.title = "FINISH MISSION 1" if gate.locked else "LAGOS WATERFRONT"
+	mission.completed.connect(func(_stars: int): gate.open_up("LAGOS WATERFRONT"))
 	gate.position = Vector3(0, 0, -57)
 	add_child(gate)
 	# Back from the waterfront, you step out beside the gate you left by.
@@ -71,7 +92,7 @@ func _link_fighters() -> void:
 
 ## Batch the scenery and apply the graphics setting.
 func _optimise() -> void:
-	Batcher.merge(self, [player, car] + enemies + [drone, holo_map, hud], 128.0)
+	Batcher.merge(self, [player, car, mission.captive] + enemies + [drone, holo_map, hud], 128.0)
 	var wheels := car.find_children("*", "VehicleWheel3D", true, false)
 	Batcher.merge(car, wheels)
 	Quality.load_choice()

@@ -512,7 +512,14 @@ func test_life_and_vehicle() -> void:
 	for enemy in game.enemies:
 		enemy.take_damage(10000)
 	await frames(10)
-	check(hud.alive_count() == 0 and pad.groups.has("victory"), "clearing the district offers PLAY AGAIN")
+	check(hud.alive_count() == 0 and not pad.groups.has("victory") and "HOSTAGE" in hud.mission.objective(), "raiders down: the hostage is still to be freed", hud.mission.objective())
+	var held: Captive = hud.mission.captive
+	player.global_position = held.global_position + Vector3(1.2, 0.05, 0)
+	await frames(8)
+	check(pad.groups.has("rescue") or pad.extra.has("rescue"), "beside the hostage there is a button for it")
+	held.release()
+	await frames(8)
+	check(hud.mission.done and hud.mission.stars >= 1 and pad.groups.has("victory"), "freeing them completes the mission and offers PLAY AGAIN", str(hud.mission.stars))
 
 ## Stand the player at a spot in the yard, camera and body facing +Z.
 func start_at(at: Vector3, yaw := PI) -> void:

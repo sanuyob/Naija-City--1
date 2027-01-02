@@ -1,0 +1,43 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Ngozi",
+    "seed": 105,
+    "gender": 0,
+    "ageYears": 33,
+    "weight": 0.5,
+    "muscle": 0.45,
+    "height": 0.55,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_female",
+    "skinTint": "#ffffff",
+    "eyes": "darkbrown",
+    "hair": "toigo_blunt_bob",
+    "hairColor": "#15110e",
+    "facialHair": "none",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "silk_blouse",
+    "jacket": "none",
+    "bottom": "pencil_skirt_midi",
+    "shoes": "heels",
+    "hat": "none",
+    "accessories": [
+      "watch_gold",
+      "pearl_necklace"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none"
+  }
+}

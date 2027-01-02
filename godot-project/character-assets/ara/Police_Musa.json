@@ -1,0 +1,57 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Musa",
+    "seed": 1012027,
+    "gender": 1,
+    "ageYears": 33,
+    "muscle": 0.65,
+    "weight": 0.52,
+    "height": 0.55,
+    "proportions": 0.52,
+    "attractiveness": 0.43,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#ffffff",
+    "eyes": "blackbrown",
+    "hair": "buzz",
+    "hairSides": "skin",
+    "hairline": "natural",
+    "hairColor": "#120e0d",
+    "facialHair": "none",
+    "beardColor": "#17110f",
+    "outfit": "none",
+    "top": "uniform_shirt_long",
+    "jacket": "none",
+    "bottom": "uniform_trousers",
+    "shoes": "combat_boots",
+    "hat": "none",
+    "accessories": [
+      "tactical_vest",
+      "utility_belt",
+      "police_badge",
+      "beret"
+    ],
+    "garmentStyles": {
+      "uniform_shirt_long": {
+        "color": "#141a26"
+      },
+      "uniform_trousers": {
+        "color": "#141a26"
+      }
+    },
+    "rig": "game",
+    "detail": "high",
+    "faceBones": true,
+    "faceShapes": true,
+    "speechShapes": false,
+    "expression": "neutral",
+    "teeth": "teeth_shape02",
+    "tongue": true,
+    "weapon": "none"
+  }
+}

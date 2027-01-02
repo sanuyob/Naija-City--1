@@ -75,10 +75,11 @@ jobs:
             --params godot-project/character-assets/ara/Enemy_Bala.json \
             --params godot-project/character-assets/ara/Enemy_Tunde.json \
             --params godot-project/character-assets/ara/Enemy_Kola.json \
+            --params godot-project/character-assets/ara/Police_Musa.json \
             --formats glb --detail low \
             --animations idle,locomotion,actions,combat,reactions,shooter \
             --out godot-project/assets/characters/ara
-          for name in Mija Bala Tunde Kola; do
+          for name in Mija Bala Tunde Kola Musa; do
             test -s "godot-project/assets/characters/ara/$name.glb"
           done
 
@@ -152,7 +153,7 @@ jobs:
           test -s godot-project/assets/blender/Alimosho_Compound_v10.glb
           test -s godot-project/assets/models/Naija_Operator.glb
           test -s godot-project/assets/models/Naija_Raider.glb
-          for name in Mija Bala Tunde Kola; do
+          for name in Mija Bala Tunde Kola Musa; do
             test -s "godot-project/assets/characters/ara/$name.glb"
           done
           test -s godot-project/assets/navigation/urban_district_navigation.tres

@@ -45,6 +45,9 @@ class TrafficCar extends AnimatableBody3D:
 	var blocked_for := 0.0
 	var park_for := 0.0
 	var health := 100.0
+	## A kerbside spot it has been asked to stop at, and for how much longer.
+	var halt := Vector3.INF
+	var halt_left := 0.0
 
 func _ready() -> void:
 	most = 9 if Quality.low else 16
@@ -126,6 +129,20 @@ func _fill() -> void:
 			continue
 		spawn(KINDS.pick_random(), from, to, along)
 
+## A danfo put on the road up from a stop where someone is waiting.
+func send_bus(stop: Vector3) -> TrafficCar:
+	var road := 0
+	for i in ZS.size():
+		if absf(ZS[i] - stop.z) < absf(ZS[road] - stop.z):
+			road = i
+	var x := clampi(ceili((stop.x + 30.0 - XS_FROM) / XS_STEP), 1, XS_COUNT - 1)
+	var from := Vector2i(x, road)
+	var along := node(from).x - (stop.x + 30.0)
+	var car := spawn("danfo", from, from + Vector2i.LEFT, clampf(along, 0.0, XS_STEP - 10.0))
+	car.halt = stop
+	car.halt_left = 30.0
+	return car
+
 ## Metres to the nearest thing in this lane ahead, and whether it moves.
 func _ahead(car: TrafficCar) -> Array:
 	var best := INF
@@ -145,7 +162,11 @@ func _ahead(car: TrafficCar) -> Array:
 			if is_instance_valid(vehicle) and absf(vehicle.global_position.z - car.global_position.z) < 40.0 and vehicle != player.vehicle:
 				others.append([vehicle.global_position, 4.5, false])
 	for person in get_tree().get_nodes_in_group("pedestrians") + get_tree().get_nodes_in_group("enemies"):
-		others.append([person.global_position, 0.8, true])
+		if person is Civilian:
+			if person.state not in ["inside", "riding"]:
+				others.append([person.global_position, 0.8, true, person])
+		else:
+			others.append([person.global_position, 0.8, true])
 	for other: Array in others:
 		var offset: Vector3 = other[0] - car.global_position
 		if absf(offset.y) > 2.5:
@@ -154,6 +175,9 @@ func _ahead(car: TrafficCar) -> Array:
 		if forth <= 0.0 or forth > 30.0 or absf(offset.dot(side)) > 1.9:
 			continue
 		var gap: float = forth - (car.length + other[1]) * 0.5
+		if other.size() > 3 and gap < 6.0 and car.speed > 1.0:
+			# A horn for whoever is in the way.
+			other[3].hear("horn", car.global_position)
 		if gap < best:
 			best = gap
 			moving = other[2]
@@ -188,6 +212,16 @@ func _drive(car: TrafficCar, delta: float) -> void:
 		wanted = 0.0 if absf(car.aside - 1.7) < 0.3 else 3.0
 	elif parking and left > 25.0 and car.along > 15.0 and randf() < delta * 0.012:
 		car.park_for = randf_range(5.0, 12.0)
+	if car.halt != Vector3.INF:
+		var to_halt: float = (car.halt - car.global_position).dot(-car.global_basis.z)
+		car.halt_left -= delta
+		if to_halt < -6.0 or car.halt_left <= 0.0:
+			car.halt = Vector3.INF
+		elif to_halt < 25.0:
+			aside = 1.7
+			wanted = minf(wanted, maxf(0.0, to_halt * 0.8))
+			if to_halt < 1.0:
+				wanted = 0.0
 	car.aside = move_toward(car.aside, aside, delta * 2.5)
 	if car.aside < -1.0:
 		wanted = minf(car.cruise, 5.0)

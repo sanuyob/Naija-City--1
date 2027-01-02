@@ -1,0 +1,47 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "params": {
+    "name": "Bayo_Mechanic",
+    "seed": 110,
+    "gender": 1,
+    "ageYears": 31,
+    "weight": 0.5,
+    "muscle": 0.68,
+    "height": 0.56,
+    "proportions": 0.5,
+    "african": 1,
+    "asian": 0,
+    "caucasian": 0,
+    "skin": "middleage_african_male",
+    "skinTint": "#d9c2ae",
+    "eyes": "darkbrown",
+    "hair": "afro01",
+    "hairColor": "#15110e",
+    "facialHair": "stubble",
+    "beardColor": "#15110e",
+    "outfit": "none",
+    "top": "singlet",
+    "jacket": "none",
+    "bottom": "cargo_pants",
+    "shoes": "combat_boots",
+    "hat": "none",
+    "accessories": [
+      "arm_wraps"
+    ],
+    "rig": "game",
+    "detail": "low",
+    "faceBones": false,
+    "faceShapes": false,
+    "speechShapes": false,
+    "teeth": "teeth_base",
+    "tongue": false,
+    "weapon": "none",
+    "garmentStyles": {
+      "singlet": {
+        "color": "#33507a"
+      }
+    }
+  }
+}

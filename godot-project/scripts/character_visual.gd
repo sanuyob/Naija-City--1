@@ -30,7 +30,9 @@ const AIM_MODIFIER := preload("res://scripts/aim_modifier.gd")
 const CLIP_SPEED := {"walk": 1.5, "back": 1.5, "aim_walk": 1.5, "aim_back": 1.5, "jog": 3.66, "jog_free": 3.66, "sprint": 4.44, "crouch": 0.7,
 	"strafe_l": 3.0, "strafe_r": 3.0}
 ## Standing height in metres. The boss is scaled up further by enemy.gd.
-const HEIGHT := {"Mija": 1.81, "Bala": 1.80, "Tunde": 1.77, "Kola": 1.76}
+const HEIGHT := {"Mija": 1.81, "Bala": 1.80, "Tunde": 1.77, "Kola": 1.76, "Musa": 1.80}
+## Characters that use another's baked parkour clips (same rig and build).
+const PARKOUR_FROM := {"Musa": "Bala"}
 const RELOAD_SECONDS := 1.45
 ## Physics only where it can be seen, and only a few bodies at once.
 const RAGDOLL_RANGE := 35.0
@@ -95,7 +97,7 @@ func _ready() -> void:
 	var top := skeleton.get_bone_global_rest(skeleton.find_bone("HeadTop_End")).origin.y
 	model.scale = Vector3.ONE * (float(HEIGHT[character]) / top)
 	face = model.find_child("Face", true, false) as MeshInstance3D
-	_player.add_animation_library("parkour", load("res://assets/parkour/ara/%s.res" % character))
+	_player.add_animation_library("parkour", load("res://assets/parkour/ara/%s.res" % PARKOUR_FROM.get(character, character)))
 	# A missing clip is reported by name rather than quietly standing still.
 	var retargeted := POSES.filter(func(p): return not OWN_CLIPS.has(p)).map(func(p): return "parkour/" + ALIASES.get(p, p))
 	for clip in LOOPING + ONE_SHOTS + OWN_CLIPS.values() + retargeted:
